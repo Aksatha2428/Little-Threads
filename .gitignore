@@ -1,11 +1,17 @@
-.idea
-# Default ignored files
-/shelf/
-/.idea/workspace.xml
-# Editor-based HTTP Client requests
-/httpRequests/
-# Ignored default folder with query files
-/queries/
-# Datasource local storage ignored files
-/dataSources/
-/dataSources.local.xml
+# Java / Maven
+target/
+*.class
+
+# Node / Frontend
+node_modules/
+dist/
+
+# IDE
+.idea/
+.vscode/
+
+# Environment variables
+.env
+
+# Private TLS keys
+certs/*.key
