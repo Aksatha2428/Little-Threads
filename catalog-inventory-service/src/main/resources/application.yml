@@ -7,14 +7,14 @@ spring:
   application:
     name: catalog-inventory-service
 
-  # MySQL database connection settings
+  # PostgreSQL database connection settings
   datasource:
-    # Connects to local MySQL on port 3306 and creates catalog_db automatically if missing
-    url: jdbc:mysql://localhost:3306/catalog_db?createDatabaseIfNotExist=true
-    # Reads DB_USERNAME from environment variables, or defaults to "root" locally
-    username: ${DB_USERNAME:root}
-    # Reads DB_PASSWORD from environment variables, or defaults to "root" locally
-    password: ${DB_PASSWORD:root}
+    # Connects to local PostgreSQL on port 5432 using the catalog_db database
+    url: jdbc:postgresql://localhost:5432/catalog_db
+    # Reads DB_USERNAME from environment variables, or defaults to "postgres" locally
+    username: ${DB_USERNAME:postgres}
+    # Reads DB_PASSWORD from environment variables, or defaults to "postgres" locally
+    password: ${DB_PASSWORD:postgres}
 
   # Hibernate JPA settings
   jpa:
