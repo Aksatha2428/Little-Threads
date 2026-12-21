@@ -1,0 +1,27 @@
+# HTTP port this microservice listens on (avoids colliding with other services)
+server:
+  port: 8082
+
+spring:
+  # Unique service name used in logs and service discovery
+  application:
+    name: catalog-inventory-service
+
+  # MySQL database connection settings
+  datasource:
+    # Connects to local MySQL on port 3306 and creates catalog_db automatically if missing
+    url: jdbc:mysql://localhost:3306/catalog_db?createDatabaseIfNotExist=true
+    # Reads DB_USERNAME from environment variables, or defaults to "root" locally
+    username: ${DB_USERNAME:root}
+    # Reads DB_PASSWORD from environment variables, or defaults to "root" locally
+    password: ${DB_PASSWORD:root}
+
+  # Hibernate JPA settings
+  jpa:
+    hibernate:
+      # Checks that JPA entities match our Flyway tables without modifying the schema
+      ddl-auto: validate
+
+  # Flyway runs SQL migrations (like V1__init_catalog_schema.sql) automatically on startup
+  flyway:
+    enabled: true
