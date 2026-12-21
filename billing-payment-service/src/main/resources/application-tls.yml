@@ -1,0 +1,33 @@
+﻿server:
+  ssl:
+    enabled: true
+    key-store: ${SERVER_SSL_KEY_STORE:/certs/billing-service.p12}
+    key-store-password: ${SERVER_SSL_KEY_STORE_PASSWORD:changeit}
+    key-store-type: ${SERVER_SSL_KEY_STORE_TYPE:PKCS12}
+    trust-store: ${SERVER_SSL_TRUST_STORE:/certs/truststore.p12}
+    trust-store-password: ${SERVER_SSL_TRUST_STORE_PASSWORD:changeit}
+    trust-store-type: ${SERVER_SSL_TRUST_STORE_TYPE:PKCS12}
+    client-auth: ${SERVER_SSL_CLIENT_AUTH:need}
+
+spring:
+  data:
+    redis:
+      ssl:
+        enabled: true
+
+grpc:
+  server:
+    security:
+      enabled: true
+      certificateChain: ${GRPC_SERVER_CERT_CHAIN:file:/certs/billing-service.crt}
+      privateKey: ${GRPC_SERVER_PRIVATE_KEY:file:/certs/billing-service.key}
+      trustCertCollection: ${GRPC_TRUST_CERT_COLLECTION:file:/certs/ca.crt}
+      clientAuth: ${GRPC_SERVER_CLIENT_AUTH:REQUIRE}
+  client:
+    order-service:
+      address: ${ORDER_GRPC_ADDRESS:static://order-service:9091}
+      negotiation-type: TLS
+      security:
+        certificateChain: ${GRPC_CLIENT_CERT_CHAIN:file:/certs/billing-service.crt}
+        privateKey: ${GRPC_CLIENT_PRIVATE_KEY:file:/certs/billing-service.key}
+        trustCertCollection: ${GRPC_TRUST_CERT_COLLECTION:file:/certs/ca.crt}
