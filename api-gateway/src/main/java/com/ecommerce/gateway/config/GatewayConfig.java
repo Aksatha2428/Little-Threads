@@ -8,6 +8,7 @@ import org.springframework.cloud.client.circuitbreaker.Customizer;
 import org.springframework.cloud.gateway.filter.ratelimit.KeyResolver;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsWebFilter;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
@@ -36,7 +37,7 @@ public class GatewayConfig {
         ));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
-        config.setExposedHeaders(List.of("X-User-Id", "X-User-Role"));
+        config.setExposedHeaders(List.of("X-User-Id", "X-User-Role", "X-Correlation-Id"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 
@@ -46,7 +47,24 @@ public class GatewayConfig {
     }
 
     /**
-     * KeyResolver for Redis-backed rate limiting (resolves by X-User-Id or client IP).
+     * IP-based KeyResolver for Redis-backed rate limiting (used via {@code #{@ipKeyResolver}}).
+     */
+    @Bean
+    @Primary
+    public KeyResolver ipKeyResolver() {
+        return exchange -> {
+            String forwardedFor = exchange.getRequest().getHeaders().getFirst("X-Forwarded-For");
+            if (forwardedFor != null && !forwardedFor.isBlank()) {
+                return Mono.just(forwardedFor.split(",")[0].trim());
+            }
+            var remoteAddress = exchange.getRequest().getRemoteAddress();
+            String clientIp = remoteAddress != null ? remoteAddress.getAddress().getHostAddress() : "unknown";
+            return Mono.just(clientIp);
+        };
+    }
+
+    /**
+     * User-aware KeyResolver for authenticated Redis-backed rate limiting (resolves by X-User-Id or client IP).
      */
     @Bean
     public KeyResolver userKeyResolver() {
