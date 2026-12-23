@@ -13,5 +13,8 @@ dist/
 # Environment variables
 .env
 
-# Private TLS keys
-certs/*.key
+# Private TLS keys, certificates & truststores
+certs/
+*.pem
+*.p12
+*.key
