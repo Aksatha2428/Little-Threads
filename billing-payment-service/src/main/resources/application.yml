@@ -1,0 +1,68 @@
+﻿spring:
+  application:
+    name: billing-service
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/billing_db}
+    username: ${DB_USER:billing}
+    password: ${DB_PASSWORD:billing}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      username: ${REDIS_USER:}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_TLS:false}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${IDENTITY_JWKS_URI:http://localhost:8081/api/v1/.well-known/jwks.json}
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+grpc:
+  server:
+    port: 9090
+    security:
+      enabled: false
+  client:
+    order-service:
+      address: ${ORDER_GRPC_ADDRESS:static://localhost:9091}
+      negotiation-type: PLAINTEXT
+
+billing:
+  seller:
+    name: ${SELLER_NAME:Your Company Pvt Ltd}
+    gstin: ${SELLER_GSTIN:19AAAAA0000A1Z5}
+    state-code: ${SELLER_STATE_CODE:19}
+    address: ${SELLER_ADDRESS:Replace with registered address}
+  gateway:
+    provider: ${PAYMENT_PROVIDER:sandbox}
+    webhook-secret: ${WEBHOOK_SECRET:dev-only-secret-change-me}
+  storage:
+    type: ${STORAGE_TYPE:local}
+    local-dir: ${STORAGE_LOCAL_DIR:./data/invoices}
+    endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    access-key: ${MINIO_ACCESS_KEY:minioadmin}
+    secret-key: ${MINIO_SECRET_KEY:minioadmin}
+    bucket: ${MINIO_BUCKET:invoices}
+  retry:
+    delay-ms: 30000
