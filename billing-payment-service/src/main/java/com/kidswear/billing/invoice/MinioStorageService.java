@@ -1,22 +1,25 @@
 package com.kidswear.billing.invoice;
 
 import io.minio.BucketExistsArgs;
+import io.minio.GetObjectArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Stores generated invoice PDFs in MinIO (or local filesystem when {@code billing.storage.type=local})
- * and returns the stored object key.
+ * Stores and retrieves generated invoice PDFs in MinIO (or local filesystem when {@code billing.storage.type=local}).
  */
 @Service
+@RequiredArgsConstructor
 @Slf4j
 public class MinioStorageService {
 
@@ -25,21 +28,9 @@ public class MinioStorageService {
     private final BillingStorageProperties properties;
     private final MinioClient minioClient;
 
-    public MinioStorageService(BillingStorageProperties properties) {
-        this.properties = properties;
-        if ("local".equalsIgnoreCase(properties.getType())) {
-            this.minioClient = null;
-        } else {
-            this.minioClient = MinioClient.builder()
-                    .endpoint(properties.getEndpoint())
-                    .credentials(properties.getAccessKey(), properties.getSecretKey())
-                    .build();
-        }
-    }
-
     public String uploadInvoicePdf(String invoiceNumber, byte[] pdfBytes) {
         String objectKey = "invoices/" + invoiceNumber + ".pdf";
-        if (minioClient == null) {
+        if (isLocalStorage()) {
             writeLocal(objectKey, pdfBytes);
             return objectKey;
         }
@@ -66,6 +57,24 @@ public class MinioStorageService {
         }
     }
 
+    public byte[] downloadInvoicePdf(String objectKey) {
+        if (isLocalStorage()) {
+            return readLocal(objectKey);
+        }
+        try (InputStream stream = minioClient.getObject(GetObjectArgs.builder()
+                .bucket(properties.getBucket())
+                .object(objectKey)
+                .build())) {
+            return stream.readAllBytes();
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to download invoice PDF from MinIO for key " + objectKey, e);
+        }
+    }
+
+    private boolean isLocalStorage() {
+        return "local".equalsIgnoreCase(properties.getType());
+    }
+
     private void writeLocal(String objectKey, byte[] pdfBytes) {
         try {
             Path target = Path.of(properties.getLocalDir(), objectKey);
@@ -74,6 +83,15 @@ public class MinioStorageService {
             log.debug("Saved invoice PDF locally at {}", target);
         } catch (IOException e) {
             throw new IllegalStateException("Failed to write local invoice PDF for " + objectKey, e);
+        }
+    }
+
+    private byte[] readLocal(String objectKey) {
+        try {
+            Path target = Path.of(properties.getLocalDir(), objectKey);
+            return Files.readAllBytes(target);
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to read local invoice PDF for " + objectKey, e);
         }
     }
 }
