@@ -1,4 +1,4 @@
-﻿package com.kidswear.billing;
+package com.kidswear.billing;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
