@@ -1,6 +1,7 @@
 package com.kidswear.billing.tax;
 
 import com.kidswear.billing.common.MoneyUtils;
+import com.kidswear.billing.domain.CustomerType;
 import com.kidswear.billing.domain.TaxRule;
 import com.kidswear.billing.repo.TaxRuleRepository;
 import lombok.RequiredArgsConstructor;
@@ -12,7 +13,7 @@ import java.time.LocalDate;
 import java.util.Optional;
 
 /**
- * Resolves applicable GST/tax rates from {@link TaxRuleRepository} and computes per-item and total tax amounts.
+ * Resolves applicable GST/tax rates from {@link TaxRuleRepository} and computes per-item and B2B/B2C split taxes.
  */
 @Service
 @RequiredArgsConstructor
@@ -21,10 +22,14 @@ public class TaxCalculationService {
     public static final String DEFAULT_CATEGORY = "DEFAULT";
     public static final String DEFAULT_REGION = "DEFAULT";
     private static final BigDecimal ZERO_RATE = MoneyUtils.round(BigDecimal.ZERO);
+    private static final BigDecimal TWO = BigDecimal.valueOf(2);
 
     private final TaxRuleRepository taxRuleRepository;
 
     public record TaxBreakdown(BigDecimal taxRate, BigDecimal taxAmount) {
+    }
+
+    public record TaxSplit(BigDecimal cgstAmount, BigDecimal sgstAmount, BigDecimal totalTax) {
     }
 
     /**
@@ -74,6 +79,26 @@ public class TaxCalculationService {
         BigDecimal normalizedRate = taxRate != null ? MoneyUtils.round(taxRate) : ZERO_RATE;
         BigDecimal taxAmount = MoneyUtils.percentage(taxableAmount, normalizedRate);
         return new TaxBreakdown(normalizedRate, taxAmount);
+    }
+
+    /**
+     * Splits total tax according to customer classification:
+     * <ul>
+     *   <li>{@link CustomerType#B2B}: CGST only ({@code sgstAmount = 0.00}).</li>
+     *   <li>{@link CustomerType#B2C}: Split evenly into CGST + SGST so {@code cgst + sgst == totalTax}.</li>
+     * </ul>
+     */
+    public TaxSplit splitTax(BigDecimal totalTax, CustomerType customerType) {
+        BigDecimal normalizedTotal = MoneyUtils.round(totalTax);
+        CustomerType effectiveType = customerType != null ? customerType : CustomerType.B2C;
+
+        if (effectiveType == CustomerType.B2B) {
+            return new TaxSplit(normalizedTotal, MoneyUtils.round(BigDecimal.ZERO), normalizedTotal);
+        }
+
+        BigDecimal cgst = normalizedTotal.divide(TWO, MoneyUtils.SCALE, MoneyUtils.ROUNDING_MODE);
+        BigDecimal sgst = MoneyUtils.round(normalizedTotal.subtract(cgst));
+        return new TaxSplit(cgst, sgst, normalizedTotal);
     }
 
     private static boolean hasText(String value) {

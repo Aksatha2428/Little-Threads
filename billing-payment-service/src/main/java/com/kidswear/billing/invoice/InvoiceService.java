@@ -3,6 +3,7 @@ package com.kidswear.billing.invoice;
 import com.kidswear.billing.common.InvalidBillingStateException;
 import com.kidswear.billing.common.MoneyUtils;
 import com.kidswear.billing.common.ResourceNotFoundException;
+import com.kidswear.billing.domain.CustomerType;
 import com.kidswear.billing.domain.Invoice;
 import com.kidswear.billing.domain.InvoiceItem;
 import com.kidswear.billing.domain.InvoiceStatus;
@@ -17,10 +18,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.Year;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Coordinates invoice creation, tax calculation, PDF rendering, storage upload, and lookups.
+ * Coordinates invoice creation, B2B/B2C tax calculation, UPI QR payload generation, PDF rendering, and lookups.
  */
 @Service
 @RequiredArgsConstructor
@@ -31,6 +33,7 @@ public class InvoiceService {
     private final TaxCalculationService taxCalculationService;
     private final InvoicePdfService invoicePdfService;
     private final MinioStorageService minioStorageService;
+    private final UpiQrService upiQrService;
 
     public record InvoiceLineInput(
             String sku,
@@ -51,29 +54,104 @@ public class InvoiceService {
             BigDecimal shippingAmount,
             List<InvoiceLineInput> lineInputs
     ) {
-        if (lineInputs == null || lineInputs.isEmpty()) {
-            throw new InvalidBillingStateException("Invoice must contain at least one line item");
-        }
         if (invoiceRepository.findByOrderId(orderId).isPresent()) {
             throw new InvalidBillingStateException("Invoice already exists for order: " + orderId);
         }
+        return calculateAndFetchInvoice(
+                orderId,
+                customerId,
+                customerStateCode,
+                CustomerType.B2C,
+                currency,
+                shippingAmount,
+                lineInputs
+        );
+    }
 
-        LocalDate effectiveDate = LocalDate.now();
-        BigDecimal subtotal = MoneyUtils.round(BigDecimal.ZERO);
-        BigDecimal totalTax = MoneyUtils.round(BigDecimal.ZERO);
+    @Transactional
+    public Invoice calculateAndFetchInvoice(
+            String orderId,
+            String customerId,
+            String customerStateCode,
+            CustomerType customerType,
+            String currency,
+            BigDecimal shippingAmount,
+            List<InvoiceLineInput> lineInputs
+    ) {
+        if (orderId == null || orderId.isBlank()) {
+            throw new IllegalArgumentException("orderId must not be blank");
+        }
+        if (lineInputs == null || lineInputs.isEmpty()) {
+            throw new InvalidBillingStateException("Invoice must contain at least one line item");
+        }
 
-        Invoice invoice = Invoice.builder()
+        Optional<Invoice> existingOpt = invoiceRepository.findByOrderId(orderId);
+        if (existingOpt.isPresent()) {
+            Invoice existing = existingOpt.get();
+            if (existing.getStatus() == InvoiceStatus.VOID) {
+                throw new InvalidBillingStateException("Cannot recalculate a VOID invoice for order: " + orderId);
+            }
+            if (existing.getStatus() == InvoiceStatus.PAID) {
+                return existing;
+            }
+            return populateAndPersist(
+                    existing,
+                    customerId,
+                    customerStateCode,
+                    customerType,
+                    currency,
+                    shippingAmount,
+                    lineInputs
+            );
+        }
+
+        Invoice fresh = Invoice.builder()
                 .invoiceNumber(generateInvoiceNumber())
                 .orderId(orderId)
-                .customerId(customerId)
-                .customerStateCode(customerStateCode)
-                .currency(currency != null && !currency.isBlank() ? currency : "INR")
-                .shippingAmount(MoneyUtils.round(shippingAmount))
+                .customerId(hasText(customerId) ? customerId : "GUEST")
                 .status(InvoiceStatus.ISSUED)
                 .subtotal(MoneyUtils.round(BigDecimal.ZERO))
                 .taxAmount(MoneyUtils.round(BigDecimal.ZERO))
+                .cgstAmount(MoneyUtils.round(BigDecimal.ZERO))
+                .sgstAmount(MoneyUtils.round(BigDecimal.ZERO))
+                .shippingAmount(MoneyUtils.round(shippingAmount))
                 .totalAmount(MoneyUtils.round(BigDecimal.ZERO))
                 .build();
+
+        return populateAndPersist(
+                fresh,
+                customerId,
+                customerStateCode,
+                customerType,
+                currency,
+                shippingAmount,
+                lineInputs
+        );
+    }
+
+    private Invoice populateAndPersist(
+            Invoice invoice,
+            String customerId,
+            String customerStateCode,
+            CustomerType customerType,
+            String currency,
+            BigDecimal shippingAmount,
+            List<InvoiceLineInput> lineInputs
+    ) {
+        LocalDate effectiveDate = LocalDate.now();
+        CustomerType effectiveType = customerType != null ? customerType : CustomerType.B2C;
+
+        if (hasText(customerId)) {
+            invoice.setCustomerId(customerId);
+        }
+        invoice.setCustomerStateCode(customerStateCode);
+        invoice.setCustomerType(effectiveType);
+        invoice.setCurrency(hasText(currency) ? currency : "INR");
+        invoice.setShippingAmount(MoneyUtils.round(shippingAmount));
+        invoice.getItems().clear();
+
+        BigDecimal subtotal = MoneyUtils.round(BigDecimal.ZERO);
+        BigDecimal totalTax = MoneyUtils.round(BigDecimal.ZERO);
 
         for (InvoiceLineInput line : lineInputs) {
             if (line.quantity() <= 0) {
@@ -103,17 +181,23 @@ public class InvoiceService {
             totalTax = MoneyUtils.sum(totalTax, tax.taxAmount());
         }
 
+        TaxCalculationService.TaxSplit taxSplit = taxCalculationService.splitTax(totalTax, effectiveType);
+        BigDecimal grandTotal = MoneyUtils.sum(subtotal, taxSplit.totalTax(), invoice.getShippingAmount());
+
         invoice.setSubtotal(subtotal);
-        invoice.setTaxAmount(totalTax);
-        invoice.setTotalAmount(MoneyUtils.sum(subtotal, totalTax, invoice.getShippingAmount()));
+        invoice.setTaxAmount(taxSplit.totalTax());
+        invoice.setCgstAmount(taxSplit.cgstAmount());
+        invoice.setSgstAmount(taxSplit.sgstAmount());
+        invoice.setTotalAmount(grandTotal);
+        invoice.setUpiQrPayload(upiQrService.buildUpiPayload(grandTotal, invoice.getInvoiceNumber()));
 
         Invoice saved = invoiceRepository.save(invoice);
         byte[] pdfBytes = invoicePdfService.renderInvoicePdf(saved);
         String objectKey = minioStorageService.uploadInvoicePdf(saved.getInvoiceNumber(), pdfBytes);
         saved.setPdfObjectKey(objectKey);
 
-        log.info("Created invoice {} for order {} (total={} {})",
-                saved.getInvoiceNumber(), orderId, saved.getTotalAmount(), saved.getCurrency());
+        log.info("Calculated invoice {} ({}) for order {} total={} {}",
+                saved.getInvoiceNumber(), effectiveType, saved.getOrderId(), saved.getTotalAmount(), saved.getCurrency());
         return invoiceRepository.save(saved);
     }
 
@@ -138,5 +222,9 @@ public class InvoiceService {
     private static String generateInvoiceNumber() {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
         return "INV-" + Year.now().getValue() + "-" + suffix;
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 }

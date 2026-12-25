@@ -11,6 +11,7 @@ import com.kidswear.billing.domain.PaymentStatus;
 import com.kidswear.billing.invoice.InvoicePdfService;
 import com.kidswear.billing.invoice.InvoiceService;
 import com.kidswear.billing.invoice.MinioStorageService;
+import com.kidswear.billing.invoice.UpiQrService;
 import com.kidswear.billing.payment.PaymentService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +46,9 @@ class BillingControllerTest {
 
     @MockBean
     private MinioStorageService minioStorageService;
+
+    @MockBean
+    private UpiQrService upiQrService;
 
     @MockBean
     private PaymentService paymentService;

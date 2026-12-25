@@ -1,15 +1,23 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   BillingApiError,
+  calculateAndFetchInvoice,
+  confirmQrPayment,
   createIdempotencyKey,
   downloadInvoicePdf,
+  fetchInvoiceQrBlob,
   formatMoney,
-  getInvoiceByOrderId,
   getPaymentsByOrderId,
   triggerPdfDownload,
 } from './billingApi';
 import { StatusBadge } from './StatusBadge';
-import type { CheckoutItemDraft, InvoiceResponse, PaymentResponse, PaymentStatus } from './types';
+import type {
+  CheckoutItemDraft,
+  CustomerType,
+  InvoiceResponse,
+  PaymentResponse,
+  PaymentStatus,
+} from './types';
 
 interface BillingCheckoutPageProps {
   token: string;
@@ -35,29 +43,122 @@ const SAMPLE_GARMENTS: CheckoutItemDraft[] = [
   },
 ];
 
-export function BillingCheckoutPage({ token, initialOrderId = '' }: BillingCheckoutPageProps) {
+export function BillingCheckoutPage({
+  token,
+  initialOrderId = 'ORD-2026-1004',
+}: BillingCheckoutPageProps) {
   const [orderId, setOrderId] = useState(initialOrderId);
+  const [customerType, setCustomerType] = useState<CustomerType>('B2C');
   const [regionCode, setRegionCode] = useState('19');
   const [shippingAmount] = useState(75.0);
+  const [items] = useState<CheckoutItemDraft[]>(SAMPLE_GARMENTS);
   const [idempotencyKey, setIdempotencyKey] = useState(() => createIdempotencyKey());
-  const [inFlight, setInFlight] = useState(false);
+  const [calculating, setCalculating] = useState(false);
+  const [confirmingQr, setConfirmingQr] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [invoice, setInvoice] = useState<InvoiceResponse | null>(null);
   const [payments, setPayments] = useState<PaymentResponse[]>([]);
+  const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const summary = useMemo(() => {
-    const subtotal = SAMPLE_GARMENTS.reduce(
-      (acc, item) => acc + item.unitPrice * item.quantity,
-      0,
+  const localSummary = useMemo(() => {
+    const subtotal = items.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0);
+    const totalTax = Number(
+      items
+        .reduce((acc, item) => {
+          const lineSub = item.unitPrice * item.quantity;
+          return acc + Number(((lineSub * item.taxRate) / 100).toFixed(2));
+        }, 0)
+        .toFixed(2),
     );
-    const taxAmount = SAMPLE_GARMENTS.reduce((acc, item) => {
-      const lineSub = item.unitPrice * item.quantity;
-      return acc + Number(((lineSub * item.taxRate) / 100).toFixed(2));
-    }, 0);
-    const total = subtotal + taxAmount + shippingAmount;
-    return { subtotal, taxAmount, total };
-  }, [shippingAmount]);
+
+    const cgstAmount =
+      customerType === 'B2B' ? totalTax : Number((totalTax / 2).toFixed(2));
+    const sgstAmount =
+      customerType === 'B2B' ? 0 : Number((totalTax - cgstAmount).toFixed(2));
+    const grandTotal = Number((subtotal + totalTax + shippingAmount).toFixed(2));
+
+    return { subtotal, totalTax, cgstAmount, sgstAmount, grandTotal };
+  }, [customerType, items, shippingAmount]);
+
+  useEffect(() => {
+    const trimmedOrderId = orderId.trim();
+    if (!trimmedOrderId || !token.trim()) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setCalculating(true);
+      setErrorMsg(null);
+      try {
+        const fetched = await calculateAndFetchInvoice(
+          {
+            orderId: trimmedOrderId,
+            customerType,
+            regionCode: regionCode.trim() || '19',
+            currency: 'INR',
+            shippingAmount,
+            items,
+          },
+          { token, signal: controller.signal },
+        );
+        setInvoice(fetched);
+
+        const existingPayments = await getPaymentsByOrderId(trimmedOrderId, {
+          token,
+          signal: controller.signal,
+        }).catch(() => []);
+        setPayments(existingPayments);
+      } catch (err) {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setErrorMsg(
+          err instanceof BillingApiError
+            ? err.userMessage
+            : 'Unable to auto-fetch calculated invoice. Showing local tax preview.',
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setCalculating(false);
+        }
+      }
+    }, 250);
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [customerType, items, orderId, regionCode, shippingAmount, token]);
+
+  useEffect(() => {
+    if (!invoice?.id || !token.trim()) {
+      setQrImageUrl(null);
+      return;
+    }
+
+    let objectUrl: string | null = null;
+    const controller = new AbortController();
+
+    fetchInvoiceQrBlob(invoice.id, { token, signal: controller.signal })
+      .then((blob) => {
+        objectUrl = URL.createObjectURL(blob);
+        setQrImageUrl(objectUrl);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setQrImageUrl(null);
+        }
+      });
+
+    return () => {
+      controller.abort();
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [invoice?.id, invoice?.grandTotal, token]);
 
   const activePaymentStatus: PaymentStatus = useMemo(() => {
     if (payments.length > 0) {
@@ -66,36 +167,32 @@ export function BillingCheckoutPage({ token, initialOrderId = '' }: BillingCheck
     return invoice?.status === 'PAID' ? 'SUCCEEDED' : 'PENDING';
   }, [invoice, payments]);
 
-  async function handleVerifyAndSyncBilling() {
-    if (inFlight) {
+  async function handleConfirmQrPayment() {
+    if (!invoice || confirmingQr) {
       return;
     }
-    const trimmedOrderId = orderId.trim();
-    if (!trimmedOrderId) {
-      setErrorMsg('Enter an Order ID to load its billing record and verify payment status.');
-      return;
-    }
-
-    setInFlight(true);
+    setConfirmingQr(true);
     setErrorMsg(null);
     setRetryCount((count) => count + 1);
 
     try {
-      const opts = { token, idempotencyKey };
-      const [fetchedInvoice, fetchedPayments] = await Promise.all([
-        getInvoiceByOrderId(trimmedOrderId, opts),
-        getPaymentsByOrderId(trimmedOrderId, opts),
-      ]);
-      setInvoice(fetchedInvoice);
-      setPayments(fetchedPayments);
+      const payment = await confirmQrPayment(
+        { invoiceId: invoice.id },
+        { token, idempotencyKey },
+      );
+      setPayments((prev) => {
+        const filtered = prev.filter((p) => p.id !== payment.id);
+        return [...filtered, payment];
+      });
+      setInvoice((prev) => (prev ? { ...prev, status: 'PAID' } : prev));
     } catch (err) {
-      if (err instanceof BillingApiError) {
-        setErrorMsg(err.userMessage);
-      } else {
-        setErrorMsg('Unable to reach billing service. You may safely retry with the same Idempotency-Key.');
-      }
+      setErrorMsg(
+        err instanceof BillingApiError
+          ? err.userMessage
+          : 'Failed to confirm UPI QR payment. Retry safely with the same Idempotency-Key.',
+      );
     } finally {
-      setInFlight(false);
+      setConfirmingQr(false);
     }
   }
 
@@ -117,20 +214,22 @@ export function BillingCheckoutPage({ token, initialOrderId = '' }: BillingCheck
     }
   }
 
-  const displayItems = invoice ? invoice.items : SAMPLE_GARMENTS;
+  const displayItems = invoice ? invoice.items : items;
   const currency = invoice?.currency ?? 'INR';
-  const displaySubtotal = invoice ? invoice.subtotal : summary.subtotal;
-  const displayTax = invoice ? invoice.taxAmount : summary.taxAmount;
+  const displaySubtotal = invoice ? invoice.subtotal : localSummary.subtotal;
+  const displayCgst = invoice ? invoice.cgstAmount : localSummary.cgstAmount;
+  const displaySgst = invoice ? invoice.sgstAmount : localSummary.sgstAmount;
+  const displayTotalTax = invoice ? invoice.taxAmount : localSummary.totalTax;
   const displayShipping = invoice ? invoice.shippingAmount : shippingAmount;
-  const displayTotal = invoice ? invoice.totalAmount : summary.total;
+  const displayGrandTotal = invoice ? invoice.grandTotal : localSummary.grandTotal;
 
   return (
     <section className="lt-panel">
       <div className="lt-panel-header">
         <div>
-          <h2 className="lt-title">Billing Checkout &amp; Tax Summary</h2>
+          <h2 className="lt-title">Billing Checkout &amp; UPI QR Payment</h2>
           <p className="lt-subtitle">
-            Itemized children&apos;s garment breakdown, regional GST calculation, and idempotent retry protection.
+            Automatic B2B/B2C GST split, live bill calculation, and owner-linked UPI QR code.
           </p>
         </div>
         <div className="lt-status-cluster">
@@ -140,6 +239,26 @@ export function BillingCheckoutPage({ token, initialOrderId = '' }: BillingCheck
       </div>
 
       <div className="lt-toolbar">
+        <div className="lt-field lt-field-compact">
+          <span className="lt-field-label">Customer Type</span>
+          <div className="lt-toggle-group" role="group" aria-label="Customer type">
+            <button
+              type="button"
+              className={`lt-toggle-btn ${customerType === 'B2C' ? 'lt-toggle-active' : ''}`}
+              onClick={() => setCustomerType('B2C')}
+            >
+              B2C (CGST + SGST)
+            </button>
+            <button
+              type="button"
+              className={`lt-toggle-btn ${customerType === 'B2B' ? 'lt-toggle-active' : ''}`}
+              onClick={() => setCustomerType('B2B')}
+            >
+              B2B (CGST only)
+            </button>
+          </div>
+        </div>
+
         <label className="lt-field">
           <span className="lt-field-label">Order ID</span>
           <input
@@ -161,31 +280,21 @@ export function BillingCheckoutPage({ token, initialOrderId = '' }: BillingCheck
             maxLength={16}
           />
         </label>
-
-        <div className="lt-toolbar-actions">
-          <button
-            type="button"
-            className="lt-btn lt-btn-primary"
-            disabled={inFlight}
-            onClick={handleVerifyAndSyncBilling}
-          >
-            {inFlight ? 'Checking Billing...' : retryCount > 0 ? 'Retry Billing Sync' : 'Verify Order Billing'}
-          </button>
-          <button
-            type="button"
-            className="lt-btn lt-btn-secondary"
-            disabled={inFlight}
-            onClick={handleResetIdempotencyKey}
-          >
-            New Idempotency Key
-          </button>
-        </div>
       </div>
 
       <div className="lt-idempotency-bar">
         <span className="lt-field-label">Idempotency-Key Guard:</span>
         <code className="lt-code">{idempotencyKey}</code>
-        {retryCount > 0 && <span className="lt-meta-pill">Attempts: {retryCount}</span>}
+        {calculating && <span className="lt-meta-pill">Calculating...</span>}
+        {retryCount > 0 && <span className="lt-meta-pill">Confirm Attempts: {retryCount}</span>}
+        <button
+          type="button"
+          className="lt-btn lt-btn-secondary"
+          disabled={confirmingQr}
+          onClick={handleResetIdempotencyKey}
+        >
+          New Key
+        </button>
       </div>
 
       {errorMsg && (
@@ -237,7 +346,9 @@ export function BillingCheckoutPage({ token, initialOrderId = '' }: BillingCheck
         </div>
 
         <div className="lt-card">
-          <h3 className="lt-card-title">Regional Tax &amp; Shipping Breakdown</h3>
+          <h3 className="lt-card-title">
+            {customerType === 'B2B' ? 'B2B Tax Breakdown (CGST Only)' : 'B2C Tax Breakdown (CGST + SGST)'}
+          </h3>
           <dl className="lt-summary-list">
             <div className="lt-summary-row">
               <dt>Tax Region / State Code</dt>
@@ -248,29 +359,81 @@ export function BillingCheckoutPage({ token, initialOrderId = '' }: BillingCheck
               <dd>{formatMoney(displaySubtotal, currency)}</dd>
             </div>
             <div className="lt-summary-row">
-              <dt>Regional GST / Tax</dt>
-              <dd>{formatMoney(displayTax, currency)}</dd>
+              <dt>CGST</dt>
+              <dd>{formatMoney(displayCgst, currency)}</dd>
+            </div>
+            <div className="lt-summary-row">
+              <dt>SGST</dt>
+              <dd>{formatMoney(displaySgst, currency)}</dd>
+            </div>
+            <div className="lt-summary-row">
+              <dt>Total GST</dt>
+              <dd>{formatMoney(displayTotalTax, currency)}</dd>
             </div>
             <div className="lt-summary-row">
               <dt>Shipping</dt>
               <dd>{formatMoney(displayShipping, currency)}</dd>
             </div>
             <div className="lt-summary-row lt-summary-total">
-              <dt>Total Payable</dt>
-              <dd>{formatMoney(displayTotal, currency)}</dd>
+              <dt>Grand Total</dt>
+              <dd>{formatMoney(displayGrandTotal, currency)}</dd>
             </div>
           </dl>
 
-          {invoice && (
-            <div className="lt-card-footer">
-              <div className="lt-meta-line">
-                Invoice <strong>{invoice.invoiceNumber}</strong> &middot; <StatusBadge status={invoice.status} />
-              </div>
-              <button type="button" className="lt-btn lt-btn-secondary" onClick={handleDownloadPdf}>
-                Download Tax Invoice PDF
-              </button>
+          <div className="lt-qr-box">
+            <div className="lt-qr-header">
+              <span className="lt-field-label">Owner UPI QR Code</span>
+              <span className="lt-strong">{formatMoney(displayGrandTotal, currency)}</span>
             </div>
-          )}
+
+            {qrImageUrl ? (
+              <img
+                src={qrImageUrl}
+                alt={`UPI QR for ${invoice?.invoiceNumber ?? orderId}`}
+                className="lt-qr-img"
+              />
+            ) : (
+              <div className="lt-qr-placeholder">
+                {token.trim()
+                  ? 'Calculating invoice & generating owner UPI QR...'
+                  : 'Enter a Bearer token above to generate the live scannable UPI QR.'}
+              </div>
+            )}
+
+            {invoice?.upiPayload && (
+              <code className="lt-code lt-qr-uri">{invoice.upiPayload}</code>
+            )}
+
+            {invoice && (
+              <div className="lt-card-footer">
+                <div className="lt-meta-line">
+                  Invoice <strong>{invoice.invoiceNumber}</strong> &middot;{' '}
+                  <StatusBadge status={invoice.status} />
+                </div>
+                <div className="lt-toolbar-actions">
+                  <button
+                    type="button"
+                    className="lt-btn lt-btn-primary"
+                    disabled={confirmingQr || activePaymentStatus === 'SUCCEEDED'}
+                    onClick={handleConfirmQrPayment}
+                  >
+                    {activePaymentStatus === 'SUCCEEDED'
+                      ? 'Payment Confirmed'
+                      : confirmingQr
+                        ? 'Confirming...'
+                        : 'Confirm Payment Received'}
+                  </button>
+                  <button
+                    type="button"
+                    className="lt-btn lt-btn-secondary"
+                    onClick={handleDownloadPdf}
+                  >
+                    Download PDF
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </section>

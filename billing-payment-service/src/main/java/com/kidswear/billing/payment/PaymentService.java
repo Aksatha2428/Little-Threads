@@ -83,6 +83,50 @@ public class PaymentService {
     }
 
     @Transactional
+    public Payment confirmQrPayment(UUID invoiceId, String idempotencyKey, String providerReference) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new InvalidBillingStateException("Idempotency-Key must not be blank");
+        }
+
+        Optional<Payment> existingOpt = paymentRepository.findByIdempotencyKey(idempotencyKey);
+        if (existingOpt.isPresent()) {
+            Payment existing = existingOpt.get();
+            if (!existing.getInvoice().getId().equals(invoiceId)) {
+                throw new IdempotencyConflictException(
+                        "Idempotency-Key already used for a different invoice: " + idempotencyKey);
+            }
+            return existing;
+        }
+
+        Invoice invoice = invoiceRepository.findById(invoiceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice not found: " + invoiceId));
+        if (invoice.getStatus() == InvoiceStatus.VOID) {
+            throw new InvalidBillingStateException("Cannot confirm QR payment for VOID invoice: " + invoiceId);
+        }
+
+        Payment payment = Payment.builder()
+                .invoice(invoice)
+                .orderId(invoice.getOrderId())
+                .amount(MoneyUtils.round(invoice.getTotalAmount()))
+                .currency(invoice.getCurrency())
+                .provider("UPI_QR")
+                .providerReference(providerReference)
+                .status(PaymentStatus.SUCCEEDED)
+                .idempotencyKey(idempotencyKey)
+                .build();
+
+        if (invoice.getStatus() != InvoiceStatus.PAID) {
+            invoice.setStatus(InvoiceStatus.PAID);
+            invoiceRepository.save(invoice);
+        }
+
+        Payment saved = paymentRepository.save(payment);
+        log.info("Confirmed UPI QR payment {} for invoice {} (amount={} {})",
+                saved.getId(), invoiceId, saved.getAmount(), saved.getCurrency());
+        return saved;
+    }
+
+    @Transactional
     public Payment updateStatus(UUID paymentId, PaymentStatus newStatus, String providerReference) {
         Payment payment = getById(paymentId);
         PaymentStatus current = payment.getStatus();

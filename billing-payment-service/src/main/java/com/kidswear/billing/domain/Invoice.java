@@ -56,6 +56,11 @@ public class Invoice {
     @Column(name = "customer_state_code", length = 16)
     private String customerStateCode;
 
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "customer_type", nullable = false, length = 10)
+    private CustomerType customerType = CustomerType.B2C;
+
     @Column(name = "subtotal", nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
 
@@ -63,11 +68,22 @@ public class Invoice {
     private BigDecimal taxAmount;
 
     @Builder.Default
+    @Column(name = "cgst_amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal cgstAmount = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(name = "sgst_amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal sgstAmount = BigDecimal.ZERO;
+
+    @Builder.Default
     @Column(name = "shipping_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal shippingAmount = BigDecimal.ZERO;
 
     @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalAmount;
+
+    @Column(name = "upi_qr_payload", columnDefinition = "TEXT")
+    private String upiQrPayload;
 
     @Builder.Default
     @Column(name = "currency", nullable = false, length = 3, columnDefinition = "CHAR(3)")
@@ -103,6 +119,15 @@ public class Invoice {
         }
         if (updatedAt == null) {
             updatedAt = now;
+        }
+        if (customerType == null) {
+            customerType = CustomerType.B2C;
+        }
+        if (cgstAmount == null) {
+            cgstAmount = BigDecimal.ZERO;
+        }
+        if (sgstAmount == null) {
+            sgstAmount = BigDecimal.ZERO;
         }
         if (shippingAmount == null) {
             shippingAmount = BigDecimal.ZERO;

@@ -1,10 +1,11 @@
-﻿spring:
+spring:
   application:
     name: billing-service
   datasource:
-    url: ${DB_URL:jdbc:mysql://localhost:3306/billing_db}
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/billing_db}
     username: ${DB_USER:billing}
     password: ${DB_PASSWORD:billing}
+    driver-class-name: org.postgresql.Driver
   jpa:
     open-in-view: false
     hibernate:
@@ -66,3 +67,6 @@ billing:
     bucket: ${MINIO_BUCKET:invoices}
   retry:
     delay-ms: 30000
+  upi:
+    vpa: ${OWNER_UPI_VPA:littlethreads@upi}
+    payee-name: ${OWNER_UPI_NAME:Little Threads}

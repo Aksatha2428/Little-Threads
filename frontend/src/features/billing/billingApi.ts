@@ -1,6 +1,8 @@
 import type {
   ApiErrorPayload,
   BillingRequestOptions,
+  CalculateInvoiceRequest,
+  ConfirmQrPaymentRequest,
   InvoiceResponse,
   PaymentResponse,
 } from './types';
@@ -45,9 +47,12 @@ export function createIdempotencyKey(): string {
   return `lt-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 }
 
-function buildHeaders(options?: BillingRequestOptions): Headers {
+function buildHeaders(options?: BillingRequestOptions, includeJsonContentType = false): Headers {
   const headers = new Headers();
   headers.set('Accept', 'application/json');
+  if (includeJsonContentType) {
+    headers.set('Content-Type', 'application/json');
+  }
   if (options?.token && options.token.trim().length > 0) {
     headers.set('Authorization', `Bearer ${options.token.trim()}`);
   }
@@ -85,11 +90,14 @@ async function parseErrorResponse(response: Response): Promise<BillingApiError> 
   return new BillingApiError(fallback);
 }
 
-async function requestJson<T>(path: string, options?: BillingRequestOptions): Promise<T> {
+async function requestJson<T>(
+  path: string,
+  init: RequestInit,
+  options?: BillingRequestOptions,
+): Promise<T> {
   const baseUrl = (options?.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
   const response = await fetch(`${baseUrl}${path}`, {
-    method: 'GET',
-    headers: buildHeaders(options),
+    ...init,
     signal: options?.signal,
   });
 
@@ -99,11 +107,30 @@ async function requestJson<T>(path: string, options?: BillingRequestOptions): Pr
   return (await response.json()) as T;
 }
 
+export async function calculateAndFetchInvoice(
+  payload: CalculateInvoiceRequest,
+  options?: BillingRequestOptions,
+): Promise<InvoiceResponse> {
+  return requestJson<InvoiceResponse>(
+    '/invoices/calculate-and-fetch',
+    {
+      method: 'POST',
+      headers: buildHeaders(options, true),
+      body: JSON.stringify(payload),
+    },
+    options,
+  );
+}
+
 export async function getInvoiceById(
   invoiceId: string,
   options?: BillingRequestOptions,
 ): Promise<InvoiceResponse> {
-  return requestJson<InvoiceResponse>(`/invoices/${encodeURIComponent(invoiceId.trim())}`, options);
+  return requestJson<InvoiceResponse>(
+    `/invoices/${encodeURIComponent(invoiceId.trim())}`,
+    { method: 'GET', headers: buildHeaders(options) },
+    options,
+  );
 }
 
 export async function getInvoiceByOrderId(
@@ -112,8 +139,33 @@ export async function getInvoiceByOrderId(
 ): Promise<InvoiceResponse> {
   return requestJson<InvoiceResponse>(
     `/invoices/by-order/${encodeURIComponent(orderId.trim())}`,
+    { method: 'GET', headers: buildHeaders(options) },
     options,
   );
+}
+
+export function getInvoiceQrUrl(invoiceId: string, baseUrl = DEFAULT_BASE_URL): string {
+  const normalizedBase = baseUrl.replace(/\/+$/, '');
+  return `${normalizedBase}/invoices/${encodeURIComponent(invoiceId.trim())}/qr`;
+}
+
+export async function fetchInvoiceQrBlob(
+  invoiceId: string,
+  options?: BillingRequestOptions,
+): Promise<Blob> {
+  const headers = buildHeaders(options);
+  headers.set('Accept', 'image/png');
+
+  const response = await fetch(getInvoiceQrUrl(invoiceId, options?.baseUrl), {
+    method: 'GET',
+    headers,
+    signal: options?.signal,
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  return response.blob();
 }
 
 export async function downloadInvoicePdf(
@@ -150,11 +202,30 @@ export function triggerPdfDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
+export async function confirmQrPayment(
+  payload: ConfirmQrPaymentRequest,
+  options: BillingRequestOptions & { idempotencyKey: string },
+): Promise<PaymentResponse> {
+  return requestJson<PaymentResponse>(
+    '/payments/confirm-qr',
+    {
+      method: 'POST',
+      headers: buildHeaders(options, true),
+      body: JSON.stringify(payload),
+    },
+    options,
+  );
+}
+
 export async function getPaymentById(
   paymentId: string,
   options?: BillingRequestOptions,
 ): Promise<PaymentResponse> {
-  return requestJson<PaymentResponse>(`/payments/${encodeURIComponent(paymentId.trim())}`, options);
+  return requestJson<PaymentResponse>(
+    `/payments/${encodeURIComponent(paymentId.trim())}`,
+    { method: 'GET', headers: buildHeaders(options) },
+    options,
+  );
 }
 
 export async function getPaymentsByOrderId(
@@ -163,6 +234,7 @@ export async function getPaymentsByOrderId(
 ): Promise<PaymentResponse[]> {
   return requestJson<PaymentResponse[]>(
     `/payments/by-order/${encodeURIComponent(orderId.trim())}`,
+    { method: 'GET', headers: buildHeaders(options) },
     options,
   );
 }

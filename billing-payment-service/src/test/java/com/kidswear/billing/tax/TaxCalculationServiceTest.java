@@ -1,5 +1,6 @@
 package com.kidswear.billing.tax;
 
+import com.kidswear.billing.domain.CustomerType;
 import com.kidswear.billing.domain.TaxRule;
 import com.kidswear.billing.repo.TaxRuleRepository;
 import org.junit.jupiter.api.Test;
@@ -84,5 +85,25 @@ class TaxCalculationServiceTest {
                 new BigDecimal("1000.00"), "29", "ACCESSORIES", effectiveDate);
         assertThat(breakdown.taxRate()).isEqualByComparingTo("0.00");
         assertThat(breakdown.taxAmount()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void splitTaxChargesCgstOnlyForB2b() {
+        TaxCalculationService.TaxSplit split =
+                taxCalculationService.splitTax(new BigDecimal("180.00"), CustomerType.B2B);
+
+        assertThat(split.cgstAmount()).isEqualByComparingTo("180.00");
+        assertThat(split.sgstAmount()).isEqualByComparingTo("0.00");
+        assertThat(split.totalTax()).isEqualByComparingTo("180.00");
+    }
+
+    @Test
+    void splitTaxDividesEvenlyBetweenCgstAndSgstForB2c() {
+        TaxCalculationService.TaxSplit split =
+                taxCalculationService.splitTax(new BigDecimal("24.95"), CustomerType.B2C);
+
+        assertThat(split.cgstAmount()).isEqualByComparingTo("12.48");
+        assertThat(split.sgstAmount()).isEqualByComparingTo("12.47");
+        assertThat(split.cgstAmount().add(split.sgstAmount())).isEqualByComparingTo("24.95");
     }
 }
