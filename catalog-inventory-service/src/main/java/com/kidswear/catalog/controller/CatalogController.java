@@ -1,10 +1,17 @@
 package com.kidswear.catalog.controller;
 
+import com.kidswear.catalog.dto.CategoryRequest;
+import com.kidswear.catalog.entity.Category;
+import com.kidswear.catalog.service.CategoryService;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -12,20 +19,27 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 public class CatalogController {
 
+    private final CategoryService categoryService;
+
+    // Constructor injection: Floor 1 (Controller) delegates business logic to Floor 2 (CategoryService).
+    public CatalogController(CategoryService categoryService) {
+        this.categoryService = categoryService;
+    }
+
     // =========================================================================
     // 1. Storefront — Categories (Public)
     // =========================================================================
 
-    // Fetch all kids wear categories for storefront browsing
+    // Fetch all kids wear categories from Floor 2 (CategoryService) and return 200 OK
     @GetMapping("/categories")
-    public String getAllCategories() {
-        return "List of all categories";
+    public ResponseEntity<List<Category>> getAllCategories() {
+        return ResponseEntity.ok(categoryService.getAllCategories());
     }
 
-    // Fetch details for a single category by its ID
+    // Fetch a single category by its ID from CategoryService and return 200 OK
     @GetMapping("/categories/{id}")
-    public String getCategoryById(@PathVariable Long id) {
-        return "Details for category #" + id;
+    public ResponseEntity<Category> getCategoryById(@PathVariable Long id) {
+        return ResponseEntity.ok(categoryService.getCategoryById(id));
     }
 
     // =========================================================================
@@ -94,22 +108,36 @@ public class CatalogController {
     // 4. Admin — Categories (Private — ADMIN)
     // =========================================================================
 
-    // Create a new clothing category
+    // Create a new clothing category using the request DTO and return 201 Created
     @PostMapping("/admin/categories")
-    public String createCategory() {
-        return "Admin created a new category";
+    public ResponseEntity<Category> createCategory(@RequestBody CategoryRequest request) {
+        Category created = categoryService.createCategory(
+                request.name(),
+                request.slug(),
+                request.description()
+        );
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
-    // Update an existing category by its ID
+    // Update an existing category by its ID and return 200 OK
     @PutMapping("/admin/categories/{id}")
-    public String updateCategory(@PathVariable Long id) {
-        return "Admin updated category #" + id;
+    public ResponseEntity<Category> updateCategory(
+            @PathVariable Long id,
+            @RequestBody CategoryRequest request) {
+        Category updated = categoryService.updateCategory(
+                id,
+                request.name(),
+                request.slug(),
+                request.description()
+        );
+        return ResponseEntity.ok(updated);
     }
 
-    // Delete a category by its ID
+    // Delete a category by its ID and return 204 No Content
     @DeleteMapping("/admin/categories/{id}")
-    public String deleteCategory(@PathVariable Long id) {
-        return "Admin deleted category #" + id;
+    public ResponseEntity<Void> deleteCategory(@PathVariable Long id) {
+        categoryService.deleteCategory(id);
+        return ResponseEntity.noContent().build();
     }
 
     // =========================================================================
