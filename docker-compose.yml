@@ -1,1 +1,61 @@
-# Managed by Member 1 — Docker Compose setup for all 4 services, MySQL, and Redis
+services:
+  postgres:
+    build:
+      context: ./db
+      dockerfile: Dockerfile
+    container_name: littlethreads-billing-postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - billing_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U billing -d billing_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - billing-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: littlethreads-billing-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - billing-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  billing-service:
+    build:
+      context: .
+      dockerfile: billing-payment-service/Dockerfile
+    container_name: littlethreads-billing-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+      - "9090:9090"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/billing_db
+      SPRING_DATASOURCE_USERNAME: billing
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-billing}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_REDIS_HOST: redis
+      OWNER_UPI_VPA: ${OWNER_UPI_VPA:-littlethreads@upi}
+      OWNER_UPI_NAME: ${OWNER_UPI_NAME:-Little Threads}
+    networks:
+      - billing-net
+
+volumes:
+  billing_pgdata:
+
+networks:
+  billing-net:
+    driver: bridge
