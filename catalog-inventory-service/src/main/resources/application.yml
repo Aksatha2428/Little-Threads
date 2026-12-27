@@ -25,3 +25,22 @@ spring:
   # Flyway runs SQL migrations (like V1__init_catalog_schema.sql) automatically on startup
   flyway:
     enabled: true
+
+  # Redis cache connection settings (used to cache storefront category and product reads)
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+  # Enables Redis caching by default (can be overridden via CACHE_TYPE, e.g., none)
+  cache:
+    type: ${CACHE_TYPE:redis}
+
+# Internal gRPC server settings for inter-service calls from orders-rfq-service
+grpc:
+  server:
+    port: ${GRPC_PORT:9092}
+    tls:
+      enabled: ${GRPC_TLS_ENABLED:false}
+      cert-chain-file: ${GRPC_TLS_CERT_CHAIN:}
+      private-key-file: ${GRPC_TLS_PRIVATE_KEY:}
