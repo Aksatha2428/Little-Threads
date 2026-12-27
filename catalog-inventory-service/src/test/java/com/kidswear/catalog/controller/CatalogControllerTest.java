@@ -1,9 +1,11 @@
 package com.kidswear.catalog.controller;
 
 import com.kidswear.catalog.entity.Category;
+import com.kidswear.catalog.entity.Inventory;
 import com.kidswear.catalog.entity.Product;
 import com.kidswear.catalog.entity.ProductVariant;
 import com.kidswear.catalog.service.CategoryService;
+import com.kidswear.catalog.service.InventoryService;
 import com.kidswear.catalog.service.ProductService;
 import com.kidswear.catalog.service.ProductVariantService;
 import java.math.BigDecimal;
@@ -34,6 +36,9 @@ class CatalogControllerTest {
 
     @MockitoBean
     private ProductVariantService productVariantService;
+
+    @MockitoBean
+    private InventoryService inventoryService;
 
     // Verify that GET /api/v1/categories returns 200 OK and JSON with the stubbed category
     @Test
@@ -99,5 +104,31 @@ class CatalogControllerTest {
                 .andExpect(jsonPath("$[0].sku").value("DINO-BLU-4-5Y"))
                 .andExpect(jsonPath("$[0].size").value("4-5Y"))
                 .andExpect(jsonPath("$[0].color").value("Blue"));
+    }
+
+    // Verify that GET /api/v1/admin/inventory/low-stock returns 200 OK and JSON with low-stock items
+    @Test
+    void getLowStockInventoryReturnsOk() throws Exception {
+        Category category = new Category("T-Shirts", "t-shirts", "Cotton tees");
+        Product product = new Product(category, "Cotton Dino Tee", "Soft dino tee", "Little-Threads", "100% Cotton", "BOYS");
+        ProductVariant variant = new ProductVariant(
+                product,
+                "DINO-BLU-4-5Y",
+                "4-5Y",
+                "Blue",
+                new BigDecimal("19.99"),
+                new BigDecimal("14.99"),
+                10,
+                "https://example.com/dino-blue.jpg"
+        );
+        Inventory lowStock = new Inventory(variant, 3, 1, 5);
+
+        when(inventoryService.getLowStockItems())
+                .thenReturn(List.of(lowStock));
+
+        mockMvc.perform(get("/api/v1/admin/inventory/low-stock"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].availableQuantity").value(3))
+                .andExpect(jsonPath("$[0].lowStockThreshold").value(5));
     }
 }

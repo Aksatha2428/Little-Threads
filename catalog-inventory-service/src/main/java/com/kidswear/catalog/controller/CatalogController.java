@@ -1,12 +1,15 @@
 package com.kidswear.catalog.controller;
 
 import com.kidswear.catalog.dto.CategoryRequest;
+import com.kidswear.catalog.dto.InventoryRequest;
 import com.kidswear.catalog.dto.ProductRequest;
 import com.kidswear.catalog.dto.ProductVariantRequest;
 import com.kidswear.catalog.entity.Category;
+import com.kidswear.catalog.entity.Inventory;
 import com.kidswear.catalog.entity.Product;
 import com.kidswear.catalog.entity.ProductVariant;
 import com.kidswear.catalog.service.CategoryService;
+import com.kidswear.catalog.service.InventoryService;
 import com.kidswear.catalog.service.ProductService;
 import com.kidswear.catalog.service.ProductVariantService;
 import java.util.List;
@@ -29,15 +32,18 @@ public class CatalogController {
     private final CategoryService categoryService;
     private final ProductService productService;
     private final ProductVariantService productVariantService;
+    private final InventoryService inventoryService;
 
     // Constructor injection: Floor 1 (Controller) delegates business logic to Floor 2 (Services).
     public CatalogController(
             CategoryService categoryService,
             ProductService productService,
-            ProductVariantService productVariantService) {
+            ProductVariantService productVariantService,
+            InventoryService inventoryService) {
         this.categoryService = categoryService;
         this.productService = productService;
         this.productVariantService = productVariantService;
+        this.inventoryService = inventoryService;
     }
 
     // =========================================================================
@@ -216,21 +222,23 @@ public class CatalogController {
     // 7. Admin — Inventory / Stock (Private — ADMIN)
     // =========================================================================
 
-    // View available and reserved stock for a specific variant
+    // View available and reserved stock for a specific variant via InventoryService (200 OK)
     @GetMapping("/admin/inventory/{variantId}")
-    public String getInventory(@PathVariable Long variantId) {
-        return "Stock details for variant #" + variantId;
+    public ResponseEntity<Inventory> getInventory(@PathVariable Long variantId) {
+        return ResponseEntity.ok(inventoryService.getInventoryByVariantId(variantId));
     }
 
-    // Update available stock quantity for a specific variant
+    // Update available stock quantity for a specific variant via InventoryService (200 OK)
     @PutMapping("/admin/inventory/{variantId}")
-    public String updateInventory(@PathVariable Long variantId) {
-        return "Admin updated stock for variant #" + variantId;
+    public ResponseEntity<Inventory> updateInventory(
+            @PathVariable Long variantId,
+            @RequestBody InventoryRequest request) {
+        return ResponseEntity.ok(inventoryService.updateStock(variantId, request));
     }
 
-    // List all variants whose stock is at or below the low-stock threshold
+    // List all variants whose stock is at or below the low-stock threshold (200 OK)
     @GetMapping("/admin/inventory/low-stock")
-    public String getLowStockVariants() {
-        return "List of low stock variants";
+    public ResponseEntity<List<Inventory>> getLowStockVariants() {
+        return ResponseEntity.ok(inventoryService.getLowStockItems());
     }
 }
