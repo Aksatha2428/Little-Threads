@@ -1,0 +1,31 @@
+# Independent infrastructure stack (PostgreSQL + Redis)
+# Start once with: docker network create little-threads-net && docker compose -f docker-compose.db.yml up -d
+services:
+  catalog-postgres:
+    image: postgres:16-alpine
+    container_name: catalog-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: catalog_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - catalog_pgdata:/var/lib/postgresql/data
+    networks:
+      - little-threads-net
+
+  catalog-redis:
+    image: redis:7-alpine
+    container_name: catalog-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - little-threads-net
+
+volumes:
+  catalog_pgdata:
+
+networks:
+  little-threads-net:
+    external: true

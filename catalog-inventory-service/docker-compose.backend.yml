@@ -1,0 +1,22 @@
+# Independent backend container (rebuilding/restarting this will NOT restart PostgreSQL or Redis)
+# Run with: docker compose -f docker-compose.backend.yml up -d --build
+services:
+  catalog-backend:
+    build: .
+    image: catalog-inventory-service:latest
+    container_name: catalog-backend
+    ports:
+      - "8082:8082"
+      - "9092:9092"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://catalog-postgres:5432/catalog_db
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      REDIS_HOST: catalog-redis
+      REDIS_PORT: 6379
+    networks:
+      - little-threads-net
+
+networks:
+  little-threads-net:
+    external: true
