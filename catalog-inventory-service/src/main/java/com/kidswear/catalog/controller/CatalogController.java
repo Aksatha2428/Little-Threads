@@ -1,8 +1,11 @@
 package com.kidswear.catalog.controller;
 
 import com.kidswear.catalog.dto.CategoryRequest;
+import com.kidswear.catalog.dto.ProductRequest;
 import com.kidswear.catalog.entity.Category;
+import com.kidswear.catalog.entity.Product;
 import com.kidswear.catalog.service.CategoryService;
+import com.kidswear.catalog.service.ProductService;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -20,10 +24,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class CatalogController {
 
     private final CategoryService categoryService;
+    private final ProductService productService;
 
-    // Constructor injection: Floor 1 (Controller) delegates business logic to Floor 2 (CategoryService).
-    public CatalogController(CategoryService categoryService) {
+    // Constructor injection: Floor 1 (Controller) delegates business logic to Floor 2 (Services).
+    public CatalogController(CategoryService categoryService, ProductService productService) {
         this.categoryService = categoryService;
+        this.productService = productService;
     }
 
     // =========================================================================
@@ -46,16 +52,20 @@ public class CatalogController {
     // 2. Storefront — Products & Variants (Public)
     // =========================================================================
 
-    // Fetch all active kids wear products
+    // @RequestParam(required = false) makes query filters optional (e.g., ?categoryId=1&genderGroup=BOYS&search=dino).
+    // Floor 1 delegates filtering to Floor 2 (ProductService) and returns 200 OK.
     @GetMapping("/products")
-    public String getAllProducts() {
-        return "List of all active products";
+    public ResponseEntity<List<Product>> getAllProducts(
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) String genderGroup,
+            @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(productService.getProducts(categoryId, genderGroup, search));
     }
 
-    // Fetch details for a single parent product by its ID
+    // Fetch details for a single parent product by its ID from ProductService and return 200 OK
     @GetMapping("/products/{id}")
-    public String getProductById(@PathVariable Long id) {
-        return "Details for product #" + id;
+    public ResponseEntity<Product> getProductById(@PathVariable Long id) {
+        return ResponseEntity.ok(productService.getProductById(id));
     }
 
     // Fetch all size and color variants belonging to a product
@@ -144,22 +154,26 @@ public class CatalogController {
     // 5. Admin — Products (Private — ADMIN)
     // =========================================================================
 
-    // Create a new parent clothing product
+    // Create a new parent clothing product via ProductService and return 201 Created
     @PostMapping("/admin/products")
-    public String createProduct() {
-        return "Admin created a new product";
+    public ResponseEntity<Product> createProduct(@RequestBody ProductRequest request) {
+        Product created = productService.createProduct(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
-    // Update an existing parent product by its ID
+    // Update an existing parent product by its ID via ProductService and return 200 OK
     @PutMapping("/admin/products/{id}")
-    public String updateProduct(@PathVariable Long id) {
-        return "Admin updated product #" + id;
+    public ResponseEntity<Product> updateProduct(
+            @PathVariable Long id,
+            @RequestBody ProductRequest request) {
+        return ResponseEntity.ok(productService.updateProduct(id, request));
     }
 
-    // Delete a parent product by its ID
+    // Soft-delete a parent product by its ID via ProductService and return 204 No Content
     @DeleteMapping("/admin/products/{id}")
-    public String deleteProduct(@PathVariable Long id) {
-        return "Admin deleted product #" + id;
+    public ResponseEntity<Void> deleteProduct(@PathVariable Long id) {
+        productService.deleteProduct(id);
+        return ResponseEntity.noContent().build();
     }
 
     // =========================================================================
