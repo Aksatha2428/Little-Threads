@@ -6,6 +6,8 @@ import com.kidswear.catalog.entity.Product;
 import com.kidswear.catalog.repository.CategoryRepository;
 import com.kidswear.catalog.repository.ProductRepository;
 import java.util.List;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +27,7 @@ public class ProductService {
 
     // Storefront filtering: prioritizes search keyword, then categoryId, then genderGroup,
     // and falls back to returning all active products when no filter is provided.
+    @Cacheable(value = "products", key = "(#categoryId ?: 'all') + ':' + (#genderGroup ?: 'all') + ':' + (#search ?: 'all')")
     @Transactional(readOnly = true)
     public List<Product> getProducts(Long categoryId, String genderGroup, String search) {
         if (search != null && !search.isBlank()) {
@@ -39,12 +42,14 @@ public class ProductService {
         return productRepository.findByIsActiveTrue();
     }
 
+    @Cacheable(value = "products", key = "#id")
     @Transactional(readOnly = true)
     public Product getProductById(Long id) {
         return productRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Product not found with id: " + id));
     }
 
+    @CacheEvict(value = "products", allEntries = true)
     @Transactional
     public Product createProduct(ProductRequest request) {
         Category category = findCategoryOrThrow(request.categoryId());
@@ -62,6 +67,7 @@ public class ProductService {
         return productRepository.save(product);
     }
 
+    @CacheEvict(value = "products", allEntries = true)
     @Transactional
     public Product updateProduct(Long id, ProductRequest request) {
         Product existing = getProductById(id);
@@ -93,6 +99,7 @@ public class ProductService {
 
     // Soft delete: marks isActive = false instead of removing the row from PostgreSQL,
     // which is safer because existing variants, carts, and past orders still reference this product.
+    @CacheEvict(value = "products", allEntries = true)
     @Transactional
     public void deleteProduct(Long id) {
         Product existing = getProductById(id);

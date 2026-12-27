@@ -3,6 +3,8 @@ package com.kidswear.catalog.service;
 import com.kidswear.catalog.entity.Category;
 import com.kidswear.catalog.repository.CategoryRepository;
 import java.util.List;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,11 +20,13 @@ public class CategoryService {
     }
 
     // @Transactional(readOnly = true) optimizes read queries by skipping dirty-checking overhead.
+    @Cacheable(value = "categories", key = "'all'")
     @Transactional(readOnly = true)
     public List<Category> getAllCategories() {
         return categoryRepository.findAll();
     }
 
+    @Cacheable(value = "categories", key = "#id")
     @Transactional(readOnly = true)
     public Category getCategoryById(Long id) {
         return categoryRepository.findById(id)
@@ -30,6 +34,7 @@ public class CategoryService {
     }
 
     // @Transactional wraps write operations in a database transaction (rolls back on error).
+    @CacheEvict(value = "categories", allEntries = true)
     @Transactional
     public Category createCategory(String name, String slug, String description) {
         if (categoryRepository.existsByNameIgnoreCase(name)) {
@@ -43,6 +48,7 @@ public class CategoryService {
         return categoryRepository.save(category);
     }
 
+    @CacheEvict(value = "categories", allEntries = true)
     @Transactional
     public Category updateCategory(Long id, String name, String slug, String description) {
         Category existing = getCategoryById(id);
@@ -62,6 +68,7 @@ public class CategoryService {
         return categoryRepository.save(existing);
     }
 
+    @CacheEvict(value = "categories", allEntries = true)
     @Transactional
     public void deleteCategory(Long id) {
         if (!categoryRepository.existsById(id)) {
