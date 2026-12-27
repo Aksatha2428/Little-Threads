@@ -1,9 +1,11 @@
 package com.kidswear.catalog.controller;
 
+import com.kidswear.catalog.entity.Cart;
 import com.kidswear.catalog.entity.Category;
 import com.kidswear.catalog.entity.Inventory;
 import com.kidswear.catalog.entity.Product;
 import com.kidswear.catalog.entity.ProductVariant;
+import com.kidswear.catalog.service.CartService;
 import com.kidswear.catalog.service.CategoryService;
 import com.kidswear.catalog.service.InventoryService;
 import com.kidswear.catalog.service.ProductService;
@@ -39,6 +41,9 @@ class CatalogControllerTest {
 
     @MockitoBean
     private InventoryService inventoryService;
+
+    @MockitoBean
+    private CartService cartService;
 
     // Verify that GET /api/v1/categories returns 200 OK and JSON with the stubbed category
     @Test
@@ -130,5 +135,18 @@ class CatalogControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].availableQuantity").value(3))
                 .andExpect(jsonPath("$[0].lowStockThreshold").value(5));
+    }
+
+    // Verify that GET /api/v1/cart returns 200 OK and JSON with the user's cart
+    @Test
+    void getCartReturnsOk() throws Exception {
+        Cart cart = new Cart("user-123");
+
+        when(cartService.getCart("user-123"))
+                .thenReturn(cart);
+
+        mockMvc.perform(get("/api/v1/cart").header("X-User-Id", "user-123"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value("user-123"));
     }
 }

@@ -1,13 +1,16 @@
 package com.kidswear.catalog.controller;
 
+import com.kidswear.catalog.dto.CartItemRequest;
 import com.kidswear.catalog.dto.CategoryRequest;
 import com.kidswear.catalog.dto.InventoryRequest;
 import com.kidswear.catalog.dto.ProductRequest;
 import com.kidswear.catalog.dto.ProductVariantRequest;
+import com.kidswear.catalog.entity.Cart;
 import com.kidswear.catalog.entity.Category;
 import com.kidswear.catalog.entity.Inventory;
 import com.kidswear.catalog.entity.Product;
 import com.kidswear.catalog.entity.ProductVariant;
+import com.kidswear.catalog.service.CartService;
 import com.kidswear.catalog.service.CategoryService;
 import com.kidswear.catalog.service.InventoryService;
 import com.kidswear.catalog.service.ProductService;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,17 +37,20 @@ public class CatalogController {
     private final ProductService productService;
     private final ProductVariantService productVariantService;
     private final InventoryService inventoryService;
+    private final CartService cartService;
 
     // Constructor injection: Floor 1 (Controller) delegates business logic to Floor 2 (Services).
     public CatalogController(
             CategoryService categoryService,
             ProductService productService,
             ProductVariantService productVariantService,
-            InventoryService inventoryService) {
+            InventoryService inventoryService,
+            CartService cartService) {
         this.categoryService = categoryService;
         this.productService = productService;
         this.productVariantService = productVariantService;
         this.inventoryService = inventoryService;
+        this.cartService = cartService;
     }
 
     // =========================================================================
@@ -98,34 +105,44 @@ public class CatalogController {
     // 3. Shopping Cart (Private — Customer)
     // =========================================================================
 
-    // Fetch all items in the logged-in customer's shopping cart
+    // Fetch all items in the logged-in customer's shopping cart via CartService (200 OK)
     @GetMapping("/cart")
-    public String getCart() {
-        return "Your shopping cart items";
+    public ResponseEntity<Cart> getCart(
+            @RequestHeader(value = "X-User-Id", defaultValue = "guest-user") String userId) {
+        return ResponseEntity.ok(cartService.getCart(userId));
     }
 
-    // Add a product variant to the customer's shopping cart
+    // Add a product variant to the customer's shopping cart and return 201 Created
     @PostMapping("/cart/items")
-    public String addCartItem() {
-        return "Added item to cart";
+    public ResponseEntity<Cart> addCartItem(
+            @RequestHeader(value = "X-User-Id", defaultValue = "guest-user") String userId,
+            @RequestBody CartItemRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(cartService.addItem(userId, request));
     }
 
-    // Update the quantity of a specific item in the shopping cart
+    // Update the quantity of a specific item in the shopping cart and return 200 OK
     @PutMapping("/cart/items/{itemId}")
-    public String updateCartItem(@PathVariable Long itemId) {
-        return "Updated quantity for cart item #" + itemId;
+    public ResponseEntity<Cart> updateCartItem(
+            @RequestHeader(value = "X-User-Id", defaultValue = "guest-user") String userId,
+            @PathVariable Long itemId,
+            @RequestBody CartItemRequest request) {
+        return ResponseEntity.ok(cartService.updateItemQuantity(userId, itemId, request.quantity()));
     }
 
-    // Remove a specific item from the shopping cart
+    // Remove a specific item from the shopping cart and return 200 OK with updated cart
     @DeleteMapping("/cart/items/{itemId}")
-    public String removeCartItem(@PathVariable Long itemId) {
-        return "Removed cart item #" + itemId;
+    public ResponseEntity<Cart> removeCartItem(
+            @RequestHeader(value = "X-User-Id", defaultValue = "guest-user") String userId,
+            @PathVariable Long itemId) {
+        return ResponseEntity.ok(cartService.removeItem(userId, itemId));
     }
 
-    // Remove all items from the customer's shopping cart
+    // Remove all items from the customer's shopping cart and return 204 No Content
     @DeleteMapping("/cart")
-    public String clearCart() {
-        return "Cleared entire shopping cart";
+    public ResponseEntity<Void> clearCart(
+            @RequestHeader(value = "X-User-Id", defaultValue = "guest-user") String userId) {
+        cartService.clearCart(userId);
+        return ResponseEntity.noContent().build();
     }
 
     // =========================================================================
