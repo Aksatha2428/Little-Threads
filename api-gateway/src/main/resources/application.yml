@@ -2,6 +2,9 @@ server:
   port: 8080
 
 spring:
+  output:
+    ansi:
+      enabled: NEVER
   data:
     redis:
       host: redis
@@ -58,3 +61,6 @@ management:
 logging:
   pattern:
     level: "%5p [${spring.application.name:api-gateway},%X{traceId:-},%X{spanId:-}]"
+  level:
+    org.springframework.cloud.gateway: INFO
+    com.ecommerce.gateway: DEBUG
