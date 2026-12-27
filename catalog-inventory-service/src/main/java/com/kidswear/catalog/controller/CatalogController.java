@@ -2,10 +2,13 @@ package com.kidswear.catalog.controller;
 
 import com.kidswear.catalog.dto.CategoryRequest;
 import com.kidswear.catalog.dto.ProductRequest;
+import com.kidswear.catalog.dto.ProductVariantRequest;
 import com.kidswear.catalog.entity.Category;
 import com.kidswear.catalog.entity.Product;
+import com.kidswear.catalog.entity.ProductVariant;
 import com.kidswear.catalog.service.CategoryService;
 import com.kidswear.catalog.service.ProductService;
+import com.kidswear.catalog.service.ProductVariantService;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,11 +28,16 @@ public class CatalogController {
 
     private final CategoryService categoryService;
     private final ProductService productService;
+    private final ProductVariantService productVariantService;
 
     // Constructor injection: Floor 1 (Controller) delegates business logic to Floor 2 (Services).
-    public CatalogController(CategoryService categoryService, ProductService productService) {
+    public CatalogController(
+            CategoryService categoryService,
+            ProductService productService,
+            ProductVariantService productVariantService) {
         this.categoryService = categoryService;
         this.productService = productService;
+        this.productVariantService = productVariantService;
     }
 
     // =========================================================================
@@ -68,16 +76,16 @@ public class CatalogController {
         return ResponseEntity.ok(productService.getProductById(id));
     }
 
-    // Fetch all size and color variants belonging to a product
+    // Fetch all size and color variants belonging to a product via ProductVariantService (200 OK)
     @GetMapping("/products/{productId}/variants")
-    public String getVariantsByProduct(@PathVariable Long productId) {
-        return "List of variants for product #" + productId;
+    public ResponseEntity<List<ProductVariant>> getVariantsByProduct(@PathVariable Long productId) {
+        return ResponseEntity.ok(productVariantService.getVariantsByProductId(productId));
     }
 
-    // Fetch pricing and stock details for a specific variant SKU
+    // Fetch pricing and stock details for a specific variant SKU via ProductVariantService (200 OK)
     @GetMapping("/variants/{variantId}")
-    public String getVariantById(@PathVariable Long variantId) {
-        return "Details and stock for variant #" + variantId;
+    public ResponseEntity<ProductVariant> getVariantById(@PathVariable Long variantId) {
+        return ResponseEntity.ok(productVariantService.getVariantById(variantId));
     }
 
     // =========================================================================
@@ -180,22 +188,28 @@ public class CatalogController {
     // 6. Admin — Product Variants (Private — ADMIN)
     // =========================================================================
 
-    // Add a new size/color variant SKU to an existing product
+    // Add a new size/color variant SKU to an existing product and return 201 Created
     @PostMapping("/admin/products/{productId}/variants")
-    public String createVariant(@PathVariable Long productId) {
-        return "Admin added new variant to product #" + productId;
+    public ResponseEntity<ProductVariant> createVariant(
+            @PathVariable Long productId,
+            @RequestBody ProductVariantRequest request) {
+        ProductVariant created = productVariantService.createVariant(productId, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
-    // Update an existing variant SKU by its ID
+    // Update an existing variant SKU by its ID and return 200 OK
     @PutMapping("/admin/variants/{variantId}")
-    public String updateVariant(@PathVariable Long variantId) {
-        return "Admin updated variant #" + variantId;
+    public ResponseEntity<ProductVariant> updateVariant(
+            @PathVariable Long variantId,
+            @RequestBody ProductVariantRequest request) {
+        return ResponseEntity.ok(productVariantService.updateVariant(variantId, request));
     }
 
-    // Delete a variant SKU by its ID
+    // Delete a variant SKU by its ID and return 204 No Content
     @DeleteMapping("/admin/variants/{variantId}")
-    public String deleteVariant(@PathVariable Long variantId) {
-        return "Admin deleted variant #" + variantId;
+    public ResponseEntity<Void> deleteVariant(@PathVariable Long variantId) {
+        productVariantService.deleteVariant(variantId);
+        return ResponseEntity.noContent().build();
     }
 
     // =========================================================================

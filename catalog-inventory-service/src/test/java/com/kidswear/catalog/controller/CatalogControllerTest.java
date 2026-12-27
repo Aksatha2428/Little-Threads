@@ -2,8 +2,11 @@ package com.kidswear.catalog.controller;
 
 import com.kidswear.catalog.entity.Category;
 import com.kidswear.catalog.entity.Product;
+import com.kidswear.catalog.entity.ProductVariant;
 import com.kidswear.catalog.service.CategoryService;
 import com.kidswear.catalog.service.ProductService;
+import com.kidswear.catalog.service.ProductVariantService;
+import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,12 +25,15 @@ class CatalogControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    // Mock CategoryService and ProductService so @WebMvcTest can load CatalogController without a PostgreSQL database
+    // Mock Floor 2 services so @WebMvcTest can load CatalogController without a PostgreSQL database
     @MockitoBean
     private CategoryService categoryService;
 
     @MockitoBean
     private ProductService productService;
+
+    @MockitoBean
+    private ProductVariantService productVariantService;
 
     // Verify that GET /api/v1/categories returns 200 OK and JSON with the stubbed category
     @Test
@@ -67,5 +73,31 @@ class CatalogControllerTest {
         mockMvc.perform(get("/api/v1/products/5"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Cotton Dino Tee"));
+    }
+
+    // Verify that GET /api/v1/products/5/variants returns 200 OK and JSON with the stubbed variant SKU
+    @Test
+    void getVariantsByProductReturnsOk() throws Exception {
+        Category category = new Category("T-Shirts", "t-shirts", "Cotton tees");
+        Product product = new Product(category, "Cotton Dino Tee", "Soft dino tee", "Little-Threads", "100% Cotton", "BOYS");
+        ProductVariant variant = new ProductVariant(
+                product,
+                "DINO-BLU-4-5Y",
+                "4-5Y",
+                "Blue",
+                new BigDecimal("19.99"),
+                new BigDecimal("14.99"),
+                10,
+                "https://example.com/dino-blue.jpg"
+        );
+
+        when(productVariantService.getVariantsByProductId(5L))
+                .thenReturn(List.of(variant));
+
+        mockMvc.perform(get("/api/v1/products/5/variants"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].sku").value("DINO-BLU-4-5Y"))
+                .andExpect(jsonPath("$[0].size").value("4-5Y"))
+                .andExpect(jsonPath("$[0].color").value("Blue"));
     }
 }
