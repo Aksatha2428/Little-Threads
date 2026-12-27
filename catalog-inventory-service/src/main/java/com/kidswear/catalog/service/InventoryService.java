@@ -60,6 +60,56 @@ public class InventoryService {
         return inventoryRepository.findLowStockItems();
     }
 
+    @Transactional
+    public Inventory reserveStock(Long variantId, int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Quantity must be greater than zero");
+        }
+
+        Inventory inventory = getInventoryByVariantId(variantId);
+        if (inventory.getAvailableQuantity() < quantity) {
+            throw new IllegalArgumentException("Insufficient stock for variant id: " + variantId);
+        }
+
+        inventory.setAvailableQuantity(inventory.getAvailableQuantity() - quantity);
+        inventory.setReservedQuantity(inventory.getReservedQuantity() + quantity);
+        return inventoryRepository.save(inventory);
+    }
+
+    @Transactional
+    public Inventory releaseStock(Long variantId, int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Quantity must be greater than zero");
+        }
+
+        Inventory inventory = getInventoryByVariantId(variantId);
+        int releaseQty = Math.min(quantity, inventory.getReservedQuantity());
+        inventory.setReservedQuantity(inventory.getReservedQuantity() - releaseQty);
+        inventory.setAvailableQuantity(inventory.getAvailableQuantity() + releaseQty);
+        return inventoryRepository.save(inventory);
+    }
+
+    @Transactional
+    public Inventory commitStock(Long variantId, int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Quantity must be greater than zero");
+        }
+
+        Inventory inventory = getInventoryByVariantId(variantId);
+        int reserved = inventory.getReservedQuantity();
+        if (reserved >= quantity) {
+            inventory.setReservedQuantity(reserved - quantity);
+        } else {
+            int remainingToDeduct = quantity - reserved;
+            if (inventory.getAvailableQuantity() < remainingToDeduct) {
+                throw new IllegalArgumentException("Insufficient stock to commit for variant id: " + variantId);
+            }
+            inventory.setReservedQuantity(0);
+            inventory.setAvailableQuantity(inventory.getAvailableQuantity() - remainingToDeduct);
+        }
+        return inventoryRepository.save(inventory);
+    }
+
     private void validateNonNegative(Integer value, String fieldName) {
         if (value != null && value < 0) {
             throw new IllegalArgumentException(fieldName + " cannot be negative");
