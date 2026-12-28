@@ -1,0 +1,125 @@
+syntax = "proto3";
+
+package billing.v1;
+
+option java_multiple_files = true;
+option java_package = "com.kidswear.billing.grpc.v1";
+option java_outer_classname = "BillingProto";
+
+service BillingService {
+  rpc GenerateInvoice(GenerateInvoiceRequest) returns (GenerateInvoiceResponse);
+  rpc GetInvoice(GetInvoiceRequest) returns (GetInvoiceResponse);
+  rpc RecordPayment(RecordPaymentRequest) returns (RecordPaymentResponse);
+  rpc GetPaymentStatus(GetPaymentStatusRequest) returns (GetPaymentStatusResponse);
+}
+
+enum InvoiceStatus {
+  INVOICE_STATUS_UNSPECIFIED = 0;
+  INVOICE_STATUS_DRAFT = 1;
+  INVOICE_STATUS_ISSUED = 2;
+  INVOICE_STATUS_PAID = 3;
+  INVOICE_STATUS_VOID = 4;
+}
+
+enum PaymentStatus {
+  PAYMENT_STATUS_UNSPECIFIED = 0;
+  PAYMENT_STATUS_PENDING = 1;
+  PAYMENT_STATUS_SUCCEEDED = 2;
+  PAYMENT_STATUS_FAILED = 3;
+  PAYMENT_STATUS_REFUNDED = 4;
+}
+
+message InvoiceLineItem {
+  string sku = 1;
+  string description = 2;
+  int32 quantity = 3;
+  string unit_price = 4;
+  string tax_rate = 5;
+  string line_total = 6;
+}
+
+message GenerateInvoiceRequest {
+  string order_id = 1;
+  string customer_id = 2;
+  string customer_state_code = 3;
+  string currency = 4;
+  repeated InvoiceLineItem items = 5;
+}
+
+message GenerateInvoiceResponse {
+  string invoice_id = 1;
+  string invoice_number = 2;
+  string order_id = 3;
+  string subtotal = 4;
+  string tax_amount = 5;
+  string total_amount = 6;
+  string currency = 7;
+  InvoiceStatus status = 8;
+  string pdf_object_key = 9;
+  string created_at = 10;
+}
+
+message GetInvoiceRequest {
+  oneof lookup {
+    string invoice_id = 1;
+    string order_id = 2;
+  }
+}
+
+message GetInvoiceResponse {
+  string invoice_id = 1;
+  string invoice_number = 2;
+  string order_id = 3;
+  string customer_id = 4;
+  string subtotal = 5;
+  string tax_amount = 6;
+  string total_amount = 7;
+  string currency = 8;
+  InvoiceStatus status = 9;
+  string pdf_object_key = 10;
+  repeated InvoiceLineItem items = 11;
+  string created_at = 12;
+  string updated_at = 13;
+}
+
+message RecordPaymentRequest {
+  string invoice_id = 1;
+  string order_id = 2;
+  string amount = 3;
+  string currency = 4;
+  string provider = 5;
+  string provider_reference = 6;
+  string idempotency_key = 7;
+}
+
+message RecordPaymentResponse {
+  string payment_id = 1;
+  string invoice_id = 2;
+  string order_id = 3;
+  string amount = 4;
+  string currency = 5;
+  string provider = 6;
+  string provider_reference = 7;
+  PaymentStatus status = 8;
+  string created_at = 9;
+}
+
+message GetPaymentStatusRequest {
+  oneof lookup {
+    string payment_id = 1;
+    string order_id = 2;
+    string idempotency_key = 3;
+  }
+}
+
+message GetPaymentStatusResponse {
+  string payment_id = 1;
+  string invoice_id = 2;
+  string order_id = 3;
+  string amount = 4;
+  string currency = 5;
+  string provider = 6;
+  string provider_reference = 7;
+  PaymentStatus status = 8;
+  string updated_at = 9;
+}
