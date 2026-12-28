@@ -35,6 +35,7 @@ public class SecurityConfig {
                                 "/register/b2b",
                                 "/validate",
                                 "/rate-test",
+                                "/.well-known/jwks.json",
                                 "/actuator/**",
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
