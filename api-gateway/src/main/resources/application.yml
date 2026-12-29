@@ -1,0 +1,84 @@
+server:
+  port: 8080
+  http2:
+    enabled: true
+  ssl:
+    enabled: true
+    certificate: ${SSL_CERT_PATH:file:../certs/tls-cert.pem}
+    certificate-private-key: ${SSL_KEY_PATH:file:../certs/tls-key.pem}
+
+auth:
+  service:
+    url: ${AUTH_SERVICE_URL:https://localhost:8081}
+
+app:
+  jwk-set-uri: ${JWK_SET_URI:https://localhost:8081/.well-known/jwks.json}
+  ssl:
+    trust-store: ${SSL_TRUST_STORE:file:../certs/truststore.p12}
+    trust-store-password: ${SSL_TRUST_STORE_PASSWORD:changeit}
+
+spring:
+  application:
+    name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 2s
+      timeout: 2s
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 5000
+            response-timeout: 10s
+            ssl:
+              trusted-x509-certificates:
+                - ${SSL_CERT_PATH:file:../certs/tls-cert.pem}
+          routes:
+            - id: identity-service-route
+              uri: ${IDENTITY_SERVICE_URL:https://localhost:8081}
+              predicates:
+                - Path=/auth/**
+              filters:
+                - StripPrefix=1
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: 5
+                    redis-rate-limiter.burstCapacity: 10
+                    redis-rate-limiter.requestedTokens: 1
+                - name: CircuitBreaker
+                  args:
+                    name: identityCircuitBreaker
+                    fallbackUri: forward:/fallback/identity
+
+            - id: api-docs-identity-route
+              uri: ${IDENTITY_SERVICE_URL:https://localhost:8081}
+              predicates:
+                - Path=/api-docs/auth
+              filters:
+                - RewritePath=/api-docs/auth,/v3/api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,gateway,circuitbreakers
+  endpoint:
+    gateway:
+      access: read-only
+  metrics:
+    tags:
+      application: ${spring.application.name:api-gateway}
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://otel-collector:4318/v1/traces}
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:api-gateway},%X{traceId:-},%X{spanId:-}]"
