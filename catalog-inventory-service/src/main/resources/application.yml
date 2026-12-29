@@ -22,6 +22,10 @@ spring:
       # Checks that JPA entities match our Flyway tables without modifying the schema
       ddl-auto: validate
 
+  jackson:
+    serialization:
+      fail-on-empty-beans: false
+
   # Flyway runs SQL migrations (like V1__init_catalog_schema.sql) automatically on startup
   flyway:
     enabled: true
@@ -44,3 +48,24 @@ grpc:
       enabled: ${GRPC_TLS_ENABLED:false}
       cert-chain-file: ${GRPC_TLS_CERT_CHAIN:}
       private-key-file: ${GRPC_TLS_PRIVATE_KEY:}
+
+# Spring Boot Actuator, Prometheus metrics, and OpenTelemetry tracing
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLE_RATE:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}

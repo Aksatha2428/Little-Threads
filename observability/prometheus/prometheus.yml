@@ -18,3 +18,9 @@ scrape_configs:
       insecure_skip_verify: true
     static_configs:
       - targets: ["identity-service:8081"]
+
+  - job_name: "catalog-inventory-service"
+    metrics_path: "/actuator/prometheus"
+    scheme: http
+    static_configs:
+      - targets: ["catalog-backend:8082"]
