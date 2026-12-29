@@ -10,7 +10,7 @@ public class AuthIntegrationTest {
 
     @BeforeAll
     static void setUp(){
-        RestAssured.baseURI = "http://localhost:8080";
+        RestAssured.baseURI = "https://localhost:8080";
     }
 
     @Test
