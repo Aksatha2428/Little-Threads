@@ -1,23 +1,44 @@
 server:
   port: 8080
+  http2:
+    enabled: true
+  ssl:
+    enabled: true
+    certificate: ${SSL_CERT_PATH:file:../certs/tls-cert.pem}
+    certificate-private-key: ${SSL_KEY_PATH:file:../certs/tls-key.pem}
+
+auth:
+  service:
+    url: ${AUTH_SERVICE_URL:https://localhost:8081}
+
+app:
+  jwk-set-uri: ${JWK_SET_URI:https://localhost:8081/.well-known/jwks.json}
+  ssl:
+    trust-store: ${SSL_TRUST_STORE:file:../certs/truststore.p12}
+    trust-store-password: ${SSL_TRUST_STORE_PASSWORD:changeit}
 
 spring:
-  output:
-    ansi:
-      enabled: NEVER
+  application:
+    name: api-gateway
   data:
     redis:
-      host: redis
-      port: 6379
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
       connect-timeout: 2s
       timeout: 2s
   cloud:
     gateway:
       server:
         webflux:
+          httpclient:
+            connect-timeout: 5000
+            response-timeout: 10s
+            ssl:
+              trusted-x509-certificates:
+                - ${SSL_CERT_PATH:file:../certs/tls-cert.pem}
           routes:
             - id: identity-service-route
-              uri: http://identity-service:8081
+              uri: ${IDENTITY_SERVICE_URL:https://localhost:8081}
               predicates:
                 - Path=/auth/**
               filters:
@@ -34,7 +55,7 @@ spring:
                     fallbackUri: forward:/fallback/identity
 
             - id: api-docs-identity-route
-              uri: https://identity-service:8081
+              uri: ${IDENTITY_SERVICE_URL:https://localhost:8081}
               predicates:
                 - Path=/api-docs/auth
               filters:
@@ -50,7 +71,7 @@ management:
       access: read-only
   metrics:
     tags:
-      application: api-gateway
+      application: ${spring.application.name:api-gateway}
   tracing:
     sampling:
       probability: 1.0
@@ -61,6 +82,3 @@ management:
 logging:
   pattern:
     level: "%5p [${spring.application.name:api-gateway},%X{traceId:-},%X{spanId:-}]"
-  level:
-    org.springframework.cloud.gateway: INFO
-    com.ecommerce.gateway: DEBUG
