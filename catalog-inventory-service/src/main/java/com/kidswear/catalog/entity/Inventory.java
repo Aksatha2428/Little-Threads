@@ -1,5 +1,6 @@
 package com.kidswear.catalog.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -17,6 +18,7 @@ import java.time.LocalDateTime;
 // @Entity maps this class to the "inventory" table (1-to-1 stock counter per ProductVariant).
 @Entity
 @Table(name = "inventory")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Inventory {
 
     @Id

@@ -22,6 +22,10 @@ spring:
       # Checks that JPA entities match our Flyway tables without modifying the schema
       ddl-auto: validate
 
+  jackson:
+    serialization:
+      fail-on-empty-beans: false
+
   # Flyway runs SQL migrations (like V1__init_catalog_schema.sql) automatically on startup
   flyway:
     enabled: true

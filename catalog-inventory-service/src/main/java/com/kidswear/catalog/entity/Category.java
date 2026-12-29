@@ -1,5 +1,6 @@
 package com.kidswear.catalog.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -13,6 +14,7 @@ import java.time.LocalDateTime;
 // @Table specifies the exact table name ("categories") in PostgreSQL.
 @Entity
 @Table(name = "categories")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Category {
 
     // @Id marks the primary key; GenerationType.IDENTITY lets PostgreSQL BIGSERIAL auto-generate it.
