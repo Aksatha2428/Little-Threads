@@ -1,0 +1,45 @@
+# Workflow name shown in the GitHub Actions tab
+name: Catalog & Inventory Service CI
+
+# When this workflow runs: on pushes and pull requests to main or our feature branch,
+# and ONLY if files inside catalog-inventory-service/ or this workflow file changed.
+on:
+  push:
+    branches:
+      - main
+      - feature/catalog-inventory-service
+    paths:
+      - 'catalog-inventory-service/**'
+      - '.github/workflows/catalog-ci.yml'
+  pull_request:
+    branches:
+      - main
+      - feature/catalog-inventory-service
+    paths:
+      - 'catalog-inventory-service/**'
+      - '.github/workflows/catalog-ci.yml'
+
+# Jobs to run when the workflow is triggered
+jobs:
+  build-and-test:
+    # Use a fresh Ubuntu Linux virtual machine provided by GitHub
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Download the repository code onto the runner
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Install Java 21 (Eclipse Temurin) and cache Maven dependencies for faster builds
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'maven'
+          cache-dependency-path: catalog-inventory-service/pom.xml
+
+      # 3. Compile and run tests in batch mode (-B) inside the service folder
+      - name: Build and test with Maven
+        working-directory: catalog-inventory-service
+        run: mvn -B test

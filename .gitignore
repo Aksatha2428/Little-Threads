@@ -23,3 +23,8 @@ certs/*.p12
 certs/*.jks
 certs/*.srl
 certs/*.cnf
+# Private TLS keys, certificates & truststores
+certs/
+*.pem
+*.p12
+*.key
