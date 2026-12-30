@@ -14,7 +14,7 @@ dist/
 .env
 
 # Private TLS keys, certificates & truststores
-certs/
+self_certs/
 *.pem
 *.p12
 *.key

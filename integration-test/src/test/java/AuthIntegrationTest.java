@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 public class AuthIntegrationTest {
 
     @BeforeAll
-    static void setUp(){
+    static void setUp() {
         RestAssured.baseURI = "https://localhost:8080";
     }
 
