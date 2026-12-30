@@ -1,0 +1,60 @@
+services:
+  postgres:
+    volumes:
+      - billing_pgdata:/var/lib/postgresql/data
+      - ./certs:/certs:ro
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        mkdir -p /var/lib/postgresql/certs &&
+        cp /certs/ca.crt /certs/postgres.crt /certs/postgres.key /var/lib/postgresql/certs/ &&
+        chown -R postgres:postgres /var/lib/postgresql/certs &&
+        chmod 600 /var/lib/postgresql/certs/postgres.key &&
+        exec docker-entrypoint.sh postgres \
+          -c ssl=on \
+          -c ssl_cert_file=/var/lib/postgresql/certs/postgres.crt \
+          -c ssl_key_file=/var/lib/postgresql/certs/postgres.key \
+          -c ssl_ca_file=/var/lib/postgresql/certs/ca.crt
+
+  redis:
+    volumes:
+      - ./certs:/certs:ro
+    command:
+      - redis-server
+      - --tls-port
+      - "6379"
+      - --port
+      - "0"
+      - --tls-cert-file
+      - /certs/redis.crt
+      - --tls-key-file
+      - /certs/redis.key
+      - --tls-ca-cert-file
+      - /certs/ca.crt
+      - --tls-auth-clients
+      - "yes"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "--tls",
+          "--cert",
+          "/certs/billing-service.crt",
+          "--key",
+          "/certs/billing-service.key",
+          "--cacert",
+          "/certs/ca.crt",
+          "ping"
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  billing-service:
+    volumes:
+      - ./certs:/certs:ro
+    environment:
+      SPRING_PROFILES_ACTIVE: tls
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/billing_db?sslmode=verify-full&sslrootcert=/certs/ca.crt&sslcert=/certs/billing-service.crt&sslkey=/certs/billing-service.pk8
+      ORDER_GRPC_ADDRESS: ${ORDER_GRPC_ADDRESS:-static://order-service:9091}
