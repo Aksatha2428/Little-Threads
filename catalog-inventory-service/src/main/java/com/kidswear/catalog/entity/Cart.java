@@ -1,5 +1,6 @@
 package com.kidswear.catalog.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -18,6 +19,7 @@ import java.util.List;
 // @Entity maps this class to the "carts" table (one active basket per userId).
 @Entity
 @Table(name = "carts")
+@JsonIgnoreProperties({ "hibernateLazyInitializer", "handler" })
 public class Cart {
 
     @Id
@@ -28,7 +30,8 @@ public class Cart {
     @Column(name = "user_id", nullable = false, unique = true, length = 64)
     private String userId;
 
-    // @JsonManagedReference serializes items here while letting @JsonBackReference on CartItem
+    // @JsonManagedReference serializes items here while letting @JsonBackReference
+    // on CartItem
     // skip serializing the parent cart again, preventing infinite JSON recursion.
     @OneToMany(mappedBy = "cart", cascade = CascadeType.ALL, orphanRemoval = true)
     @JsonManagedReference

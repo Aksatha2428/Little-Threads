@@ -1,5 +1,6 @@
 package com.kidswear.catalog.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -17,6 +18,7 @@ import java.time.LocalDateTime;
 // Note: Prices are stored on child ProductVariant SKUs using BigDecimal (never float/double) for exact currency precision.
 @Entity
 @Table(name = "products")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Product {
 
     @Id

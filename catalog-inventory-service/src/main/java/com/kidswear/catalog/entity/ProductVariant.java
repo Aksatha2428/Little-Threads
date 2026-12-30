@@ -1,5 +1,6 @@
 package com.kidswear.catalog.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -16,6 +17,7 @@ import java.time.LocalDateTime;
 // @Entity marks this class as a JPA entity mapped to the "product_variants" table in PostgreSQL.
 @Entity
 @Table(name = "product_variants")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class ProductVariant {
 
     @Id

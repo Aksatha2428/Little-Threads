@@ -1,4 +1,4 @@
-﻿server:
+server:
   ssl:
     enabled: true
     key-store: ${SERVER_SSL_KEY_STORE:/certs/billing-service.p12}
@@ -10,10 +10,22 @@
     client-auth: ${SERVER_SSL_CLIENT_AUTH:need}
 
 spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/billing_db?sslmode=verify-full&sslrootcert=/certs/ca.crt&sslcert=/certs/billing-service.crt&sslkey=/certs/billing-service.pk8}
+  ssl:
+    bundle:
+      pem:
+        redis:
+          keystore:
+            certificate: ${REDIS_CLIENT_CERT:/certs/billing-service.crt}
+            private-key: ${REDIS_CLIENT_KEY:/certs/billing-service.key}
+          truststore:
+            certificate: ${REDIS_TRUST_CERT:/certs/ca.crt}
   data:
     redis:
       ssl:
         enabled: true
+        bundle: redis
 
 grpc:
   server:
