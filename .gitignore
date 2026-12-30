@@ -13,6 +13,16 @@ dist/
 # Environment variables
 .env
 
+# Private TLS keys & generated mTLS artifacts
+certs/*.key
+certs/*.pk8
+certs/*.pem
+certs/*.crt
+certs/*.csr
+certs/*.p12
+certs/*.jks
+certs/*.srl
+certs/*.cnf
 # Private TLS keys, certificates & truststores
 certs/
 *.pem
