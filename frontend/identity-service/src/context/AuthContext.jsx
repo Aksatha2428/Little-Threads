@@ -39,22 +39,42 @@ export function AuthProvider({ children }) {
     [clearSession]
   );
 
+  const applyToken = useCallback(async (newToken) => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, newToken);
+    setToken(newToken);
+    const { data } = await authApi.getMe(newToken);
+    setUser(data);
+    return data;
+  }, []);
+
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const callbackToken = params.get('token');
+    const callbackError = params.get('error');
+
+    if (callbackError) {
+      setError(`OAuth2 login failed: ${callbackError}`);
+      window.history.replaceState({}, '', '/');
+      setLoading(false);
+      return;
+    }
+
+    if (callbackToken) {
+      window.history.replaceState({}, '', '/');
+      setLoading(true);
+      applyToken(callbackToken)
+        .catch((err) => {
+          clearSession();
+          setError(err.message);
+        })
+        .finally(() => setLoading(false));
+      return;
+    }
+
     if (token && !user) {
       loadSession(token);
     }
-  }, [token, user, loadSession]);
-
-  const applyToken = useCallback(
-    async (newToken) => {
-      localStorage.setItem(TOKEN_STORAGE_KEY, newToken);
-      setToken(newToken);
-      const { data } = await authApi.getMe(newToken);
-      setUser(data);
-      return data;
-    },
-    []
-  );
+  }, [token, user, loadSession, applyToken, clearSession]);
 
   const login = useCallback(
     async (email, password) => {

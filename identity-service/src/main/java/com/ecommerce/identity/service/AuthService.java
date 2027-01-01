@@ -35,7 +35,8 @@ public class AuthService {
     public Optional<String> authenticate(LoginRequestDTO loginRequestDTO) {
         String normalizedEmail = loginRequestDTO.getEmail().trim().toLowerCase();
         return userService.findByEmail(normalizedEmail)
-                .filter(u -> passwordEncoder.matches(loginRequestDTO.getPassword(), u.getPassword()))
+                .filter(u -> u.getPassword() != null
+                        && passwordEncoder.matches(loginRequestDTO.getPassword(), u.getPassword()))
                 .map(u -> jwtUtil.generateToken(u.getEmail(), u.getRole()));
     }
 
