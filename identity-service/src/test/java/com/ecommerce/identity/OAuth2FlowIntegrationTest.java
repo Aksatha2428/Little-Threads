@@ -30,6 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
         "server.ssl.enabled=false",
+        "app.jwt.private-key-path=file:../certs/private_key.pem",
+        "app.jwt.public-key-path=file:../certs/public_key.pem",
         "spring.datasource.url=jdbc:h2:mem:identity_oauth_test;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa",

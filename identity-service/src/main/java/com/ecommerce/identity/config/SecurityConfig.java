@@ -42,14 +42,16 @@ public class SecurityConfig {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
-                // IF_REQUIRED allows Spring's OAuth2 authorization request state during Google/GitHub redirects
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+                .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(
                                 "/login",
+                                "/auth/login",
                                 "/register",
                                 "/register/b2b",
+                                "/refresh",
+                                "/auth/refresh",
                                 "/validate",
                                 "/rate-test",
                                 "/.well-known/jwks.json",

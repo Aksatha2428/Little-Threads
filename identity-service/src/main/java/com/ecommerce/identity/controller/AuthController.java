@@ -1,7 +1,8 @@
 package com.ecommerce.identity.controller;
 
+import com.ecommerce.identity.dto.AuthResponse;
 import com.ecommerce.identity.dto.LoginRequestDTO;
-import com.ecommerce.identity.dto.LoginResponseDTO;
+import com.ecommerce.identity.dto.RefreshTokenRequest;
 import com.ecommerce.identity.dto.SignupRequestDTO;
 import com.ecommerce.identity.dto.UserResponseDTO;
 import com.ecommerce.identity.entity.Role;
@@ -33,7 +34,7 @@ public class AuthController {
 
     @Operation(summary = "Register a new B2C customer account")
     @PostMapping("/register")
-    public ResponseEntity<LoginResponseDTO> registerB2C(
+    public ResponseEntity<AuthResponse> registerB2C(
             @Valid @RequestBody SignupRequestDTO signupRequestDTO) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(authService.register(signupRequestDTO, Role.B2C));
@@ -41,37 +42,47 @@ public class AuthController {
 
     @Operation(summary = "Register a new B2B wholesale account")
     @PostMapping("/register/b2b")
-    public ResponseEntity<LoginResponseDTO> registerB2B(
+    public ResponseEntity<AuthResponse> registerB2B(
             @Valid @RequestBody SignupRequestDTO signupRequestDTO) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(authService.register(signupRequestDTO, Role.B2B));
     }
 
-    @Operation(summary = "Generate token on user login")
+    @Operation(summary = "Generate access and refresh tokens on user login")
     @PostMapping("/login")
-    public ResponseEntity<LoginResponseDTO> login(
+    public ResponseEntity<AuthResponse> login(
             @Valid @RequestBody LoginRequestDTO loginRequestDTO) {
 
-        Optional<String> tokenOptional = authService.authenticate(loginRequestDTO);
-        if (tokenOptional.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-
-        return ResponseEntity.ok(new LoginResponseDTO(tokenOptional.get()));
+        Optional<AuthResponse> authOptional = authService.authenticate(loginRequestDTO);
+        return authOptional
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
     }
 
-    @Operation(summary = "Logout and revoke the current Bearer JWT")
+    @Operation(summary = "Exchange a valid refresh token for a new access + refresh token pair")
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponse> refresh(
+            @Valid @RequestBody RefreshTokenRequest refreshTokenRequest) {
+        return ResponseEntity.ok(authService.refresh(refreshTokenRequest));
+    }
+
+    @Operation(summary = "Logout and revoke the current Bearer JWT and/or refresh token")
     @PostMapping("/logout")
     public ResponseEntity<Map<String, String>> logout(
-            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader,
+            @RequestBody(required = false) RefreshTokenRequest refreshTokenRequest) {
+
+        String accessToken = (authHeader != null && authHeader.startsWith("Bearer "))
+                ? authHeader.substring(7).trim()
+                : null;
+        String refreshToken = refreshTokenRequest != null ? refreshTokenRequest.refreshToken() : null;
+
+        if ((accessToken == null || accessToken.isEmpty())
+                && (refreshToken == null || refreshToken.isBlank())) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        String token = authHeader.substring(7).trim();
-        if (token.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-        authService.logout(token);
+
+        authService.logout(accessToken, refreshToken);
         return ResponseEntity.ok(Map.of("message", "Logged out successfully"));
     }
 
@@ -125,7 +136,7 @@ public class AuthController {
     @Operation(summary = "Admin-only endpoint: create a new ADMIN account")
     @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/admin/register-admin")
-    public ResponseEntity<LoginResponseDTO> registerAdmin(
+    public ResponseEntity<AuthResponse> registerAdmin(
             @Valid @RequestBody SignupRequestDTO signupRequestDTO) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(authService.register(signupRequestDTO, Role.ADMIN));

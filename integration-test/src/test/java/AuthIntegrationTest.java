@@ -29,11 +29,51 @@ public class AuthIntegrationTest {
                 .post("/auth/login")
                 .then()
                 .statusCode(200)
-                .body("token", notNullValue())
+                .body("accessToken", notNullValue())
+                .body("refreshToken", notNullValue())
                 .extract()
                 .response();
 
-        System.out.println("Generated Token: " + response.jsonPath().getString("token"));
+        System.out.println("Generated Access Token: " + response.jsonPath().getString("accessToken"));
+    }
+
+    @Test
+    public void shouldRefreshTokenSuccessfully() {
+        String loginPayload = """
+          {
+            "email": "testuser@test.com",
+            "password": "password123"
+          }
+        """;
+
+        Response loginResponse = given()
+                .contentType("application/json")
+                .body(loginPayload)
+                .when()
+                .post("/auth/login")
+                .then()
+                .statusCode(200)
+                .body("refreshToken", notNullValue())
+                .extract()
+                .response();
+
+        String refreshToken = loginResponse.jsonPath().getString("refreshToken");
+
+        String refreshPayload = """
+          {
+            "refreshToken": "%s"
+          }
+        """.formatted(refreshToken);
+
+        given()
+                .contentType("application/json")
+                .body(refreshPayload)
+                .when()
+                .post("/auth/refresh")
+                .then()
+                .statusCode(200)
+                .body("accessToken", notNullValue())
+                .body("refreshToken", notNullValue());
     }
 
     @Test

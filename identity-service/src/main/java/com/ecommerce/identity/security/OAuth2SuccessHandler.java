@@ -2,6 +2,7 @@ package com.ecommerce.identity.security;
 
 import com.ecommerce.identity.entity.User;
 import com.ecommerce.identity.repository.UserRepository;
+import com.ecommerce.identity.service.RefreshTokenService;
 import com.ecommerce.identity.util.JwtUtil;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -15,23 +16,26 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
- * Mints a platform JWT via {@link JwtUtil} after Google/GitHub OAuth2 login succeeds
- * and redirects to the frontend callback URL with {@code ?token=<jwt>}.
+ * Mints an access JWT and a persisted refresh token after Google/GitHub OAuth2 login succeeds
+ * and redirects to the frontend callback URL with {@code ?token=<jwt>&refreshToken=<refreshToken>}.
  */
 @Component
 public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
 
     private final UserRepository userRepository;
     private final JwtUtil jwtUtil;
+    private final RefreshTokenService refreshTokenService;
     private final String redirectUri;
 
     public OAuth2SuccessHandler(
             UserRepository userRepository,
             JwtUtil jwtUtil,
+            RefreshTokenService refreshTokenService,
             @Value("${app.oauth2.redirect-uri:http://localhost:5174/oauth2/callback}") String redirectUri
     ) {
         this.userRepository = userRepository;
         this.jwtUtil = jwtUtil;
+        this.refreshTokenService = refreshTokenService;
         this.redirectUri = redirectUri;
     }
 
@@ -48,10 +52,12 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalStateException("Authenticated OAuth2 user not found: " + email));
 
-        String token = jwtUtil.generateToken(user.getEmail(), user.getRole());
+        String accessToken = jwtUtil.generateToken(user.getEmail(), user.getRole());
+        String refreshToken = refreshTokenService.createRefreshToken(user);
 
         String targetUrl = UriComponentsBuilder.fromUriString(redirectUri)
-                .queryParam("token", token)
+                .queryParam("token", accessToken)
+                .queryParam("refreshToken", refreshToken)
                 .build()
                 .encode()
                 .toUriString();
