@@ -4,8 +4,8 @@ server:
     enabled: true
   ssl:
     enabled: true
-    certificate: ${SSL_CERT_PATH:file:../certs/tls-cert.pem}
-    certificate-private-key: ${SSL_KEY_PATH:file:../certs/tls-key.pem}
+    certificate: ${SSL_CERT_PATH:file:app/certs/tls-cert.pem}
+    certificate-private-key: ${SSL_KEY_PATH:file:app/certs/tls-key.pem}
 
 auth:
   service:
@@ -14,7 +14,7 @@ auth:
 app:
   jwk-set-uri: ${JWK_SET_URI:https://localhost:8081/.well-known/jwks.json}
   ssl:
-    trust-store: ${SSL_TRUST_STORE:file:../certs/truststore.p12}
+    trust-store: ${SSL_TRUST_STORE:file:/certs/truststore.p12}
     trust-store-password: ${SSL_TRUST_STORE_PASSWORD:changeit}
 
 spring:
@@ -35,7 +35,7 @@ spring:
             response-timeout: 10s
             ssl:
               trusted-x509-certificates:
-                - ${SSL_CERT_PATH:file:../certs/tls-cert.pem}
+                - ${SSL_CERT_PATH:file:app/certs/tls-cert.pem}
           routes:
             - id: identity-service-route
               uri: ${IDENTITY_SERVICE_URL:https://localhost:8081}
@@ -60,6 +60,11 @@ spring:
                 - Path=/api-docs/auth
               filters:
                 - RewritePath=/api-docs/auth,/v3/api-docs
+
+            - id: identity-oauth2-route
+              uri: ${IDENTITY_SERVICE_URL:https://localhost:8081}
+              predicates:
+                - Path=/oauth2/**,/login/oauth2/**
 
 management:
   endpoints:
